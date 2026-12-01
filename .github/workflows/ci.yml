@@ -58,8 +58,32 @@ jobs:
           name: Songline-dmg
           path: dist
       - run: cp dist/*.dmg Songline.dmg
+      # App 里的自动更新读这个文件：构建号比自己新就提示更新（见 mac/.../SonglineUpdate）。
+      - name: Write latest.json
+        env:
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          sha = hashlib.sha256(open("Songline.dmg", "rb").read()).hexdigest()
+          run = int(os.environ["GITHUB_RUN_NUMBER"])
+          # 合并 PR 产生的提交，第一行是 "Merge pull request #N from …"，PR 标题在后面一行。
+          lines = [l.strip() for l in os.environ.get("NOTES", "").splitlines() if l.strip()]
+          if lines and lines[0].startswith("Merge pull request") and len(lines) > 1:
+              lines = lines[1:]
+          json.dump({
+              "version": f"0.1.0-dev.{run}",
+              "build": run,
+              "url": f"https://github.com/{os.environ['GH_REPO']}/releases/download/mac-latest/Songline.dmg",
+              "sha256": sha,
+              "notes": lines[0] if lines else "",
+          }, open("latest.json", "w"), ensure_ascii=False)
+          PY
+          cat latest.json
       - run: |
           gh release view mac-latest >/dev/null 2>&1 || gh release create mac-latest --prerelease \
             --title "Songline（最新开发版）" \
             --notes "master 每次更新都会自动重新打包。一键安装：curl -fsSL https://raw.githubusercontent.com/${GH_REPO}/master/install.sh | bash"
+          # 先传安装包、再传说明：App 看到新说明时，安装包一定已经是新的了。
           gh release upload mac-latest Songline.dmg --clobber
+          gh release upload mac-latest latest.json --clobber

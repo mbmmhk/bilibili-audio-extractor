@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/mbmmhk/bilibili-audio-extractor/mas
 它会下载最新的 Songline，装进「应用程序」并打开。也可以到 [Releases](https://github.com/mbmmhk/bilibili-audio-extractor/releases) 手动下载 `.dmg`，把 Songline 拖进「应用程序」（第一次打开时要在「系统设置 → 隐私与安全性」里点「仍要打开」）。
 
 - 第一次打开会自动准备 Python 环境，并下载约 1.6 GB 的语音模型，窗口里有进度。不需要另外装 Python 或 ffmpeg。
-- **更新**：重新运行上面那条命令。识别记录、收藏都会保留。
+- **更新**：有新版本时 App 会在侧边栏提示，点「更新并重启」就行（也可以在菜单「Songline → 检查更新…」里手动检查）。重新运行上面那条命令也能更新。识别记录、收藏都会保留。
 - **卸载**：把 Songline 从「应用程序」拖进废纸篓，再删掉 `~/.songline`（识别记录）和 `~/Library/Application Support/Songline`（运行环境、收藏）。
 - 以前装过网页版（`~/Songline` 和桌面上的 `Songline.command`）的，运行这条命令会自动换成 App，原来的识别记录在 App 里都能看到。
 

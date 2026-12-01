@@ -5,6 +5,7 @@ import SonglineBackend
 import SonglineCore
 import SonglinePlayer
 import SonglineStore
+import SonglineUpdate
 
 /// 把各模块串起来的总状态。App 启动时建一个，传给 `RootView`。
 @MainActor @Observable
@@ -17,6 +18,8 @@ public final class SonglineAppModel {
     public private(set) var player: PlayerModel?
     /// 打开链接失败时的说明（比如链接不是 B 站视频），给界面显示。
     public var openError: String?
+    /// 自动更新。不依赖后端。
+    public let updates: UpdateModel
 
     @ObservationIgnored private let systemIntegration: Bool
     /// 上次播放的现场存在哪；nil = 不保存（预览、测试）。
@@ -26,10 +29,12 @@ public final class SonglineAppModel {
     @ObservationIgnored private var pendingLinks: [String] = []
     @ObservationIgnored private var lastRefresh = Date.distantPast
 
+    /// `checkForUpdates`：正式打包的 App 传 true；Xcode 里跑的开发版传 false，免得一直提示更新。
     public init(backend: BackendRuntime = BackendRuntime(), store: LibraryStore = LibraryStore(file: LibraryStore.standardFile()),
-                sessionFile: URL? = PlaybackSession.standardFile()) {
+                sessionFile: URL? = PlaybackSession.standardFile(), checkForUpdates: Bool = false) {
         self.backend = backend
         self.store = store
+        self.updates = UpdateModel(enabled: checkForUpdates)
         self.systemIntegration = true
         self.sessionFile = sessionFile
     }
@@ -39,6 +44,7 @@ public final class SonglineAppModel {
     public init(previewing service: any SonglineService, sessionFile: URL? = nil) {
         backend = BackendRuntime()
         store = LibraryStore(file: nil)
+        updates = UpdateModel(enabled: false)
         systemIntegration = false
         self.sessionFile = sessionFile
         connect(service)
@@ -46,6 +52,7 @@ public final class SonglineAppModel {
 
     /// 准备并启动后端；就绪后加载资料库。出错后可以再次调用来重试。
     public func start() async {
+        Task { await updates.checkIfDue() }
         await backend.start()
         if library == nil, case let .running(url) = backend.state {
             connect(HTTPSonglineService(baseURL: url))
@@ -55,6 +62,7 @@ public final class SonglineAppModel {
     /// App 切回前台时调用：重新读取记录，这样在命令行里的改动也能看到。
     /// 频繁切换窗口时最多每 `refreshInterval` 秒刷新一次。
     public func appDidBecomeActive(now: Date = Date()) {
+        Task { await updates.checkIfDue(now: now) }
         guard let library, now.timeIntervalSince(lastRefresh) >= Self.refreshInterval else { return }
         lastRefresh = now
         Task { await library.refresh() }

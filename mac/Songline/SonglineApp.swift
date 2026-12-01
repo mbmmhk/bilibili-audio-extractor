@@ -27,7 +27,12 @@ struct SonglineApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = SonglineAppModel()
+    #if DEBUG
+    // 在 Xcode 里跑的开发版不检查更新。
+    let model = SonglineAppModel(checkForUpdates: false)
+    #else
+    let model = SonglineAppModel(checkForUpdates: true)
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await model.start() }

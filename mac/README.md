@@ -64,6 +64,7 @@ CI 每次提交都会跑这些测试，并用 `package.sh` 打一个 `.dmg`（�
 | 纯逻辑（切歌规则、时间格式等） | `SonglineCore`，并配上测试 |
 | 播放相关（队列、只听歌、媒体键） | `SonglinePlayer` |
 | 收藏、最近播放 | `SonglineStore` |
+| 自动更新 | `SonglineUpdate`（状态在 `SonglineState/UpdateModel.swift`） |
 | 安装、启动后端 | `SonglineBackend` |
 
 App 本体（`Songline/`）只负责组装，尽量不在里面写业务代码。

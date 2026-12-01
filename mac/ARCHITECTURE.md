@@ -86,6 +86,7 @@ mac/
       SonglineBackend/
       SonglinePlayer/
       SonglineStore/
+      SonglineUpdate/         自动更新
       SonglineState/          App 级状态，不含视图
         SonglineAppModel.swift  把各模块串起来的总状态
         LibraryModel.swift      歌单列表、侧边栏选中项、实时进度
@@ -119,7 +120,8 @@ mac/
 | **SonglineBackend** | 首次安装（uv、依赖、语音模型，带进度）；启动 `songline serve` 并等它就绪；崩溃后自动重启；App 退出时关闭；保留日志 | `@MainActor @Observable BackendRuntime`（耗时操作都在子进程里）、`enum BackendState` | 无 |
 | **SonglinePlayer** | `AVPlayer` 播放回放音频；播放队列（可以跨多场直播）；只听歌模式；接入媒体键（`MPRemoteCommandCenter`）和正在播放（`MPNowPlayingInfoCenter`） | `@MainActor @Observable PlayerModel`、`QueueItem` | Core、API |
 | **SonglineStore** | 本地数据：我喜欢的歌、最近播放。存在本机一个 JSON 文件里 | `LibraryStore`、`SavedSong` | Core |
-| **SonglineState** | App 级状态：启动后端、就绪后连上接口、管理歌单列表和侧边栏选中项、跟踪识别进度。不含任何视图，可以单独测试 | `SonglineAppModel`、`LibraryModel` | Core、API、Backend、Player、Store |
+| **SonglineUpdate** | 自动更新：读 `mac-latest` 的 `latest.json`，下载 .dmg、核对校验和与签名，换新后重启 | `UpdateInfo`、`InstalledApp`、`UpdateInstaller` | 无 |
+| **SonglineState** | App 级状态：启动后端、就绪后连上接口、管理歌单列表和侧边栏选中项、跟踪识别进度。不含任何视图，可以单独测试 | `SonglineAppModel`、`LibraryModel`、`UpdateModel` | Core、API、Backend、Player、Store、Update |
 | **SonglineUI** | 只有视图；读写 `SonglineState` 和播放器的状态，自己不发网络请求、不碰进程和音频 | `RootView` `PlaylistView` `NowPlayingView` `PlayerBar` … | State（及其下各层的数据类型） |
 
 `BackendState` 决定 App 当前显示什么：
@@ -158,6 +160,13 @@ notInstalled → installing(步骤, 进度) → starting → running(baseURL)
 **5.8 外部链接**
 - `songline://open?url=<B 站链接>`：App 已注册这个链接格式，浏览器书签或其他 App 可以直接把视频交给 Songline。
 - 拖进窗口的链接、粘贴的分享文字都走 `SonglineAppModel.open(link:)`：识别过的视频直接打开结果，没识别过的才开始识别；后端还没就绪时先记下，就绪后再打开。
+
+**5.9 自动更新**
+- 每次合并到 master，CI 把 .dmg 和 `latest.json`（版本号、构建号、SHA-256、提交标题）发布到 `mac-latest`。构建号就是 CI 的运行编号，也是 App 的 `CFBundleVersion`，只比较它。
+- App 启动后、切回前台时（最多每 6 小时一次）读 `latest.json`；有更新就在侧边栏顶部（准备环境时在右上角）显示卡片。没网时安静地跳过，只有菜单里「检查更新…」会报错。
+- 点「更新并重启」：下载 → 核对 SHA-256 → 挂载 → 确认 bundle id、构建号、签名 → 复制成 `Songline.app.new` → 交给一个小脚本等 App 退出后换上并重新打开（换失败就放回旧的）。新版本带的后端代码变了，启动时会自动重装 Python 环境。
+- 不用 Sparkle：它要 EdDSA 签名密钥；这里靠 HTTPS + 校验和 + bundle id 核对，够朋友之间用。在 Xcode 里跑的开发版（Debug）不检查更新。
+- 从 .dmg 里直接打开、或者被系统随机化到临时位置运行（App Translocation）时没法原地更新，卡片会提示先拖进「应用程序」。
 
 **5.6 并发**
 - 使用 Swift 6 严格并发检查。界面要观察的状态类（`BackendRuntime`、`LibraryModel`、`PlayerModel`）都是 `@MainActor @Observable`，耗时工作放在子进程或 `async` 网络请求里，不会卡住界面；跨模块传递的数据都符合 `Sendable`。

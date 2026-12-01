@@ -16,6 +16,9 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 46)  // 红绿灯按钮的位置
             searchField.padding(.horizontal, 12).padding(.bottom, 14)
+            UpdateCard(updates: model.updates)
+                .padding(.horizontal, 12).padding(.bottom, 12)
+                .animation(Theme.Motion.standard, value: model.updates.availableUpdate)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

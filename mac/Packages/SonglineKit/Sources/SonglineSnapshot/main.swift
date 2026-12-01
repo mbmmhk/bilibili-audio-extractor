@@ -6,10 +6,12 @@
 //   … --size 1280x800   窗口大小            … --dark     深色模式
 //   … --page favorites|recent|recognize   … --search 词   … --lyrics   … --queue
 //   … --job id --fix n   只画「修正这首歌」面板（第 n 首，从 0 开始）
+//   … --update   显示「有新版本」卡片      … --update-progress 0.4   显示下载中
 import AppKit
 import SonglineAPI
 import SonglineState
 import SonglineUI
+import SonglineUpdate
 import SwiftUI
 
 @MainActor
@@ -26,7 +28,8 @@ func main() async throws {
     let page = option("--page")
     let fix = option("--fix").flatMap(Int.init)
     let search = option("--search")
-    let flags = ["--dark", "--lyrics", "--queue"].filter(args.contains)
+    let updateProgress = option("--update-progress").flatMap(Double.init)
+    let flags = ["--dark", "--lyrics", "--queue", "--update"].filter(args.contains)
     args.removeAll { flags.contains($0) }
     let dark = flags.contains("--dark")
     guard let out = args.first else {
@@ -40,6 +43,11 @@ func main() async throws {
     app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
 
     let model = SonglineAppModel(previewing: service)
+    if flags.contains("--update") || updateProgress != nil {
+        let info = UpdateInfo(version: "0.1.0-dev.25", build: 25, url: URL(string: "https://example.com/Songline.dmg")!,
+                              sha256: "", notes: "自动更新；修正「可能是放的歌」的提示")
+        model.updates.preview(updateProgress.map { .downloading(info, $0) } ?? .available(info))
+    }
     await model.library?.refresh()
     if let job, let library = model.library {
         library.selection = .job(job)

@@ -17,15 +17,17 @@ let package = Package(
         .target(name: "SonglineBackend"),
         .target(name: "SonglinePlayer", dependencies: ["SonglineCore"]),
         .target(name: "SonglineStore", dependencies: ["SonglineCore"]),
+        // 自动更新：检查 mac-latest、下载、换新重启。不依赖其他模块。
+        .target(name: "SonglineUpdate"),
         // App 级状态：把后端、接口、播放器串起来，界面只读写它。不含任何视图。
         .target(
             name: "SonglineState",
-            dependencies: ["SonglineCore", "SonglineAPI", "SonglineBackend", "SonglinePlayer", "SonglineStore"]
+            dependencies: ["SonglineCore", "SonglineAPI", "SonglineBackend", "SonglinePlayer", "SonglineStore", "SonglineUpdate"]
         ),
         // 只有 SwiftUI 视图。
         .target(
             name: "SonglineUI",
-            dependencies: ["SonglineState", "SonglineCore", "SonglineAPI", "SonglineBackend", "SonglinePlayer", "SonglineStore"]
+            dependencies: ["SonglineState", "SonglineCore", "SonglineAPI", "SonglineBackend", "SonglinePlayer", "SonglineStore", "SonglineUpdate"]
         ),
 
         // 开发工具：把界面画成 PNG（见 Sources/SonglineSnapshot/main.swift）。
@@ -36,6 +38,7 @@ let package = Package(
         .testTarget(name: "SonglineBackendTests", dependencies: ["SonglineBackend"]),
         .testTarget(name: "SonglinePlayerTests", dependencies: ["SonglinePlayer"]),
         .testTarget(name: "SonglineStoreTests", dependencies: ["SonglineStore"]),
-        .testTarget(name: "SonglineStateTests", dependencies: ["SonglineState", "SonglineAPI", "SonglineStore"]),
+        .testTarget(name: "SonglineUpdateTests", dependencies: ["SonglineUpdate"]),
+        .testTarget(name: "SonglineStateTests", dependencies: ["SonglineState", "SonglineAPI", "SonglineStore", "SonglineUpdate"]),
     ]
 )

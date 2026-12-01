@@ -80,6 +80,15 @@ public struct SonglineCommands: Commands {
     }
 
     public var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("检查更新…") {
+                Task {
+                    let result = await model.updates.checkNow()
+                    if !result.isEmpty { ui.show(toast: result) }
+                }
+            }
+            .disabled(!model.updates.enabled)
+        }
         CommandGroup(replacing: .newItem) {
             Button("识别新回放") { ui.go(.recognize, library: model.library) }
                 .keyboardShortcut("n")
