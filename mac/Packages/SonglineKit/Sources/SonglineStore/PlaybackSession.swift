@@ -32,8 +32,7 @@ public struct PlaybackSession: Codable, Sendable, Equatable {
 
     /// 存在 ~/Library/Application Support/Songline/session.json。
     public static func standardFile() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Songline/session.json")
+        AppDirectories.support.appending(path: "session.json")
     }
 
     public static func load(from file: URL?) -> PlaybackSession? {
