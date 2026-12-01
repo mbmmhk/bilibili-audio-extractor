@@ -19,8 +19,13 @@ public struct BackendPaths: Sendable {
     /// App 运行时的默认位置。
     public static func standard(bundle: Bundle = .main) -> BackendPaths {
         let resources = bundle.resourceURL ?? bundle.bundleURL
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Songline", directoryHint: .isDirectory)
+        // 和 SonglineCore.AppDirectories.support 同一规则（这个模块不依赖 Core）：
+        // 设了 SONGLINE_SUPPORT_DIR 就用它，测试安装时模拟一台全新的电脑。
+        let env = ProcessInfo.processInfo.environment["SONGLINE_SUPPORT_DIR"] ?? ""
+        let support = env.isEmpty
+            ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appending(path: "Songline", directoryHint: .isDirectory)
+            : URL(filePath: env, directoryHint: .isDirectory)
         return BackendPaths(
             source: resources.appending(path: "backend", directoryHint: .isDirectory),
             bundledUV: resources.appending(path: "bin/uv"),

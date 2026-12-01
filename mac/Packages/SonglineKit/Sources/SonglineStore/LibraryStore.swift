@@ -67,8 +67,7 @@ public final class LibraryStore {
 
     /// 默认位置：~/Library/Application Support/Songline/library.json
     public static func standardFile() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Songline/library.json")
+        AppDirectories.support.appending(path: "library.json")
     }
 
     // MARK: - 我喜欢的歌
