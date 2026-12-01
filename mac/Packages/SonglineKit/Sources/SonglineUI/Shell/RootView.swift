@@ -21,6 +21,10 @@ public struct RootView: View {
                     .transition(.opacity)
             } else {
                 OnboardingView(backend: model.backend) { Task { await model.start() } }
+                    // 准备环境卡住、出错时也能更新到修好了的新版本。
+                    .overlay(alignment: .topTrailing) {
+                        UpdateCard(updates: model.updates).frame(width: 260).padding(.top, 44).padding(.trailing, 20)
+                    }
                     .transition(.opacity)
             }
         }

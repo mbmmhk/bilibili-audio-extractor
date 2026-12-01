@@ -3,6 +3,7 @@ import Testing
 import SonglineAPI
 import SonglineCore
 @testable import SonglineState
+import SonglineUpdate
 
 @MainActor
 @Test func refreshLoadsJobsNewestFirst() async {
@@ -205,4 +206,57 @@ final class ChangingService: SonglineService, @unchecked Sendable {
     #expect(restored.queue.items.count == job.tracks.count)
     #expect(restored.mode == .wholeStream && restored.volume == 0.4)
     #expect(!restored.isPlaying)  // 不自动开始播放
+}
+
+// MARK: - 自动更新
+
+private func installed(build: Int) -> InstalledApp {
+    InstalledApp(version: "0.1.0-dev.\(build)", build: build, bundleURL: URL(filePath: "/tmp/Songline.app"), bundleID: "app.songline.mac")
+}
+
+private func feed(build: Int) -> UpdateInfo {
+    UpdateInfo(version: "0.1.0-dev.\(build)", build: build, url: URL(string: "https://example.com/Songline.dmg")!, sha256: "x")
+}
+
+private struct Offline: Error {}
+
+@MainActor @Test func offersANewerBuildAndForgetsADismissedOne() async {
+    let updates = UpdateModel(installed: installed(build: 20), enabled: true) { feed(build: 25) }
+    await updates.checkIfDue()
+    #expect(updates.availableUpdate?.build == 25)
+    updates.dismiss()
+    #expect(updates.availableUpdate == nil)
+}
+
+@MainActor @Test func sameOrOlderBuildIsUpToDate() async {
+    let updates = UpdateModel(installed: installed(build: 25), enabled: true) { feed(build: 25) }
+    #expect(await updates.checkNow() == "已经是最新版（0.1.0-dev.25）")
+    #expect(updates.availableUpdate == nil)
+}
+
+@MainActor @Test func automaticChecksAreSpacedOutAndOffInDevelopment() async {
+    let counter = Counter()
+    let updates = UpdateModel(installed: installed(build: 20), enabled: true) { await counter.bump(); return feed(build: 20) }
+    let now = Date()
+    await updates.checkIfDue(now: now)
+    await updates.checkIfDue(now: now.addingTimeInterval(60))          // 太快了，不查
+    await updates.checkIfDue(now: now.addingTimeInterval(7 * 3600))    // 过了 6 小时，再查
+    #expect(await counter.value == 2)
+
+    let dev = UpdateModel(installed: installed(build: 1), enabled: false) { await counter.bump(); return feed(build: 99) }
+    await dev.checkIfDue()
+    #expect(await counter.value == 2 && dev.availableUpdate == nil)
+}
+
+@MainActor @Test func failedChecksOnlyComplainWhenAskedFor() async {
+    let updates = UpdateModel(installed: installed(build: 20), enabled: true) { throw Offline() }
+    await updates.checkIfDue()
+    #expect(updates.state == .idle)  // 自动检查没网：什么也不显示
+    let message = await updates.checkNow()
+    #expect(message.hasPrefix("检查更新失败"))
+}
+
+private actor Counter {
+    var value = 0
+    func bump() { value += 1 }
 }
