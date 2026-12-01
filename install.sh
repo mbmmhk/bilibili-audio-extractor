@@ -1,89 +1,66 @@
 #!/bin/bash
-# Songline one-command installer for Apple Silicon Macs.
+# Songline 一键安装 / 更新（Apple Silicon 的 Mac）：
 #
 #   curl -fsSL https://raw.githubusercontent.com/mbmmhk/bilibili-audio-extractor/master/install.sh | bash
 #
-# Installs into ~/Songline (code + Python env), keeps recognition data in
-# ~/.songline, and puts a "Songline.command" launcher on the Desktop.
-# Running it again updates to the latest version. Nothing needs sudo.
+# 下载最新的 Songline.app（master 每次更新都会自动打包），装进「应用程序」并打开。
+# 再运行一次就是更新。识别记录在 ~/.songline，更新不会动它。不需要管理员密码。
 set -euo pipefail
 
 REPO="mbmmhk/bilibili-audio-extractor"
-APP_HOME="${SONGLINE_HOME:-$HOME/Songline}"
-SOURCE_URL="${SONGLINE_SOURCE_URL:-https://codeload.github.com/$REPO/tar.gz/refs/heads/master}"
-WEB_URL="${SONGLINE_WEB_URL:-https://github.com/$REPO/releases/download/web-latest/web-dist.tgz}"
-LAUNCHER_DIR="${SONGLINE_LAUNCHER_DIR:-$HOME/Desktop}"
+DMG_URL="${SONGLINE_DMG_URL:-https://github.com/$REPO/releases/download/mac-latest/Songline.dmg}"
+BUNDLE_ID="app.songline.mac"
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m错误：\033[0m%s\n' "$*" >&2; exit 1; }
 
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
-  die "Songline 目前只支持 Apple Silicon（M 系列芯片）的 Mac。"
+  die "Songline 只支持 Apple Silicon（M 系列芯片）的 Mac。"
+[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "Songline 需要 macOS 14 或更新的系统。"
 
-# 1. uv: installs and manages Python for us.
-UV="$(command -v uv || true)"
-if [ -z "$UV" ] && [ -x "$HOME/.local/bin/uv" ]; then
-  UV="$HOME/.local/bin/uv"
-fi
-if [ -z "$UV" ]; then
-  say "安装 uv（Python 环境管理工具）…"
-  curl -LsSf https://astral.sh/uv/install.sh | UV_NO_MODIFY_PATH=1 sh >/dev/null
-  UV="$HOME/.local/bin/uv"
-fi
-
-# 2. Code and the prebuilt web UI, swapped in only once both downloaded fine.
+# 1. 下载 .dmg。有些网络连 GitHub 不稳定：多试几次，下载完整了才继续。
+WORK="$(mktemp -d)"
+MOUNT="$WORK/mnt"
+cleanup() {
+  hdiutil detach -quiet "$MOUNT" 2>/dev/null || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
 say "下载 Songline…"
-mkdir -p "$APP_HOME"
-NEW="$(mktemp -d "$APP_HOME/.new.XXXXXX")"
-trap 'rm -rf "$NEW"' EXIT
-trap 'printf "\033[1;31m安装没有完成\033[0m（多半是网络问题），已保留原来的版本，可以稍后重新运行。\n" >&2' ERR
-# GitHub can be flaky from some networks: retry, and only unpack complete files.
-fetch() { curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o "$2" "$1"; }
-fetch "$SOURCE_URL" "$NEW/.src.tgz"
-fetch "$WEB_URL" "$NEW/.web.tgz"
-tar -xzf "$NEW/.src.tgz" -C "$NEW" --strip-components=1
-mkdir -p "$NEW/frontend/dist"
-tar -xzf "$NEW/.web.tgz" -C "$NEW/frontend/dist"
-rm -f "$NEW/.src.tgz" "$NEW/.web.tgz"
-[ -f "$NEW/frontend/dist/index.html" ] || die "网页界面下载不完整，请稍后重试。"
-rm -rf "$APP_HOME/app.old"
-[ -d "$APP_HOME/app" ] && mv "$APP_HOME/app" "$APP_HOME/app.old"
-mv "$NEW" "$APP_HOME/app"
-rm -rf "$APP_HOME/app.old"
+curl -fL --progress-bar --retry 5 --retry-delay 2 --retry-all-errors -o "$WORK/Songline.dmg" "$DMG_URL" ||
+  die "下载失败（多半是网络问题），请稍后重新运行。"
+mkdir -p "$MOUNT"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$MOUNT" "$WORK/Songline.dmg" ||
+  die "安装包不完整，请重新运行。"
+[ -d "$MOUNT/Songline.app" ] || die "安装包里没有 Songline.app。"
 
-# 3. Python 3.12 + dependencies (the env lives outside app/, so updates are quick).
-say "安装依赖（第一次需要几分钟）…"
-export UV_PROJECT_ENVIRONMENT="$APP_HOME/venv"
-(cd "$APP_HOME/app/backend" && "$UV" sync --locked --no-dev --quiet)
+# 2. 装进「应用程序」；没有权限就装到自己的「应用程序」文件夹。
+DEST="${SONGLINE_APP_DIR:-/Applications}"
+[ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
+RUNNING="$DEST/Songline.app/Contents/MacOS/Songline"
+if pgrep -qf "$RUNNING"; then
+  say "先退出正在运行的 Songline…"
+  osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do pgrep -qf "$RUNNING" || break; sleep 0.5; done
+fi
+say "安装到 $DEST…"
+rm -rf "$DEST/Songline.app.new"
+cp -R "$MOUNT/Songline.app" "$DEST/Songline.app.new"
+rm -rf "$DEST/Songline.app"
+mv "$DEST/Songline.app.new" "$DEST/Songline.app"
 
-# 4. The speech model (~1.6 GB) now, with progress, instead of silently on first use.
-say "下载语音识别模型（约 1.6 GB，只需一次）…"
-if ! (cd "$APP_HOME/app/backend" && "$UV" run --no-dev --no-sync songline setup); then
-  echo "    模型这次没下载完，没关系：第一次识别时会接着下载，网页上会显示进度。"
+# 3. 以前装过网页版的话，清理掉（识别记录在 ~/.songline，会保留，App 里能直接看到）。
+OLD_HOME="${SONGLINE_HOME:-$HOME/Songline}"
+if [ -d "$OLD_HOME/app" ] || [ -f "$HOME/Desktop/Songline.command" ]; then
+  say "清理旧的网页版…"
+  rm -rf "$OLD_HOME/app" "$OLD_HOME/venv"
+  rmdir "$OLD_HOME" 2>/dev/null || true
+  rm -f "$HOME/Desktop/Songline.command"
 fi
 
-# 5. Double-click launcher.
-LAUNCHER="$LAUNCHER_DIR/Songline.command"
-mkdir -p "$LAUNCHER_DIR"
-cat >"$LAUNCHER" <<EOF
-#!/bin/bash
-# Songline 启动器：双击打开。关掉这个终端窗口就会停止 Songline。
-if curl -s -o /dev/null http://127.0.0.1:8765/api/jobs; then
-  echo "Songline 已经在运行，正在打开网页…"
-  open http://127.0.0.1:8765
-  exit 0
-fi
-echo "正在启动 Songline，浏览器会自动打开 http://127.0.0.1:8765"
-echo "用完关掉这个窗口即可。第一次识别会下载约 1.6 GB 的语音模型，请耐心等待。"
-cd "$APP_HOME/app/backend"
-UV_PROJECT_ENVIRONMENT="$APP_HOME/venv" exec "$UV" run --no-dev --no-sync songline serve
-EOF
-chmod +x "$LAUNCHER"
-
-say "安装完成！"
-echo "    以后双击桌面上的 Songline.command 就能打开。"
+say "安装完成！以后在「启动台」或「应用程序」里打开 Songline。"
+echo "    第一次打开会自动准备环境，并下载语音模型（约 1.6 GB），窗口里有进度。"
 echo "    想更新到最新版，重新运行这条安装命令即可。"
 if [ -z "${SONGLINE_NO_START:-}" ]; then
-  say "现在启动…"
-  open "$LAUNCHER"
+  open "$DEST/Songline.app"
 fi

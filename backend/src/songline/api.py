@@ -1,27 +1,35 @@
-"""HTTP API (and static hosting of the built web UI)."""
+"""HTTP API used by the Mac app (and anything else that wants to drive recognition)."""
 
 from __future__ import annotations
 
 import json
-import os
+import time
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import bili
 from .cache import KVCache
 from .config import settings
 from .jobs import JobManager, JobStore
-from .models import Job, JobOptions, Segment
+from .models import Job, JobOptions, Segment, SongRef
+from .text import is_hallucination
 
 
 class CreateJob(BaseModel):
     url: str
     options: JobOptions = JobOptions()
+
+
+class EntryEdit(BaseModel):
+    """A hand correction of one timeline entry. Fields left out stay as they are."""
+
+    title: str | None = None
+    artist: str | None = None
+    start: float | None = None
+    end: float | None = None
 
 
 def create_app() -> FastAPI:
@@ -32,6 +40,8 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await manager.start()
+        if settings.voice_check:
+            manager.backfill_voice(settings.audio_dir)
         yield
         await manager.stop()
 
@@ -79,13 +89,58 @@ def create_app() -> FastAPI:
             manager.cancel(job_id)
         store.delete(job_id)
 
+    def _editable(job_id: str, index: int) -> Job:
+        job = _get(job_id)
+        if not job.finished:
+            raise HTTPException(409, "识别还没完成，完成后再修改")
+        if not 0 <= index < len(job.timeline):
+            raise HTTPException(404, "这首歌不存在，可能歌单已经更新了")
+        return job
+
+    @app.patch("/api/jobs/{job_id}/timeline/{index}", response_model=Job)
+    async def edit_entry(job_id: str, index: int, body: EntryEdit) -> Job:
+        job = _editable(job_id, index)
+        entry = job.timeline[index]
+        if body.title is not None:
+            title = body.title.strip()
+            if not title:
+                raise HTTPException(400, "歌名不能为空")
+            artist = (body.artist if body.artist is not None else (entry.song.artist if entry.song else "")).strip()
+            entry.song = SongRef(title=title, artist=artist)
+            entry.alternatives = [a for a in entry.alternatives if a.title != title]
+        start = entry.start if body.start is None else body.start
+        end = entry.end if body.end is None else body.end
+        limit = float(job.video.duration) if job.video else float("inf")
+        if not 0 <= start < end <= limit:
+            raise HTTPException(400, "开始时间要早于结束时间，并且在视频时长以内")
+        entry.start, entry.end = start, end
+        entry.edited = True
+        entry.confidence = 1.0
+        if "manual" not in entry.sources:
+            entry.sources.append("manual")
+        job.timeline.sort(key=lambda e: e.start)
+        job.updated_at = time.time()
+        manager.save_and_publish(job)
+        return job
+
+    @app.delete("/api/jobs/{job_id}/timeline/{index}", response_model=Job)
+    async def delete_entry(job_id: str, index: int) -> Job:
+        job = _editable(job_id, index)
+        del job.timeline[index]
+        job.updated_at = time.time()
+        manager.save_and_publish(job)
+        return job
+
     @app.get("/api/jobs/{job_id}/transcript", response_model=list[Segment])
     async def transcript(job_id: str) -> list[Segment]:
         job = _get(job_id)
         path = bili.transcript_path(job.video, settings.audio_dir) if job.video else None
         if path and path.exists():
-            return [Segment(**s) for s in json.loads(path.read_text())]
-        return store.transcript(job_id) or []
+            segments = [Segment(**s) for s in json.loads(path.read_text())]
+        else:
+            segments = store.transcript(job_id) or []
+        # Whisper 在纯音乐、静音上会凭空写出字幕署名之类的句子，不当歌词显示。
+        return [s for s in segments if not is_hallucination(s.text)]
 
     @app.get("/api/jobs/{job_id}/audio")
     async def audio(job_id: str):
@@ -97,14 +152,5 @@ def create_app() -> FastAPI:
         if not files:
             raise HTTPException(404, "音频尚未下载")
         return FileResponse(files[0], media_type="audio/mp4" if files[0].suffix in (".m4a", ".mp4") else None)
-
-    web_dir = Path(os.environ.get("SONGLINE_WEB_DIR", Path(__file__).resolve().parents[3] / "frontend" / "dist"))
-    if web_dir.is_dir():
-        app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="assets")
-
-        @app.get("/{path:path}", include_in_schema=False)
-        async def spa(path: str):
-            f = web_dir / path
-            return FileResponse(f if path and f.is_file() else web_dir / "index.html")
 
     return app

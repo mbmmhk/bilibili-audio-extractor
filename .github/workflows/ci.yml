@@ -25,29 +25,27 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest -q
 
-  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+  mac:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm run build # type-check (tsc -b) + bundle
+      - uses: astral-sh/setup-uv@v6
+      - name: Swift package tests
+        run: swift test --package-path mac/Packages/SonglineKit
+      # 和正式发布用同一个脚本：每个 PR 都检查能不能打包（包括 uv 有没有打进 App）。
+      - name: Build Songline.app and the .dmg
+        run: BUILD_NUMBER="${{ github.run_number }}" mac/scripts/package.sh "0.1.0-dev.${{ github.run_number }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: web-dist
-          path: frontend/dist
+          name: Songline-dmg
+          path: mac/dist/*.dmg
+          retention-days: 14
 
-  publish-web:
-    # install.sh downloads this prebuilt UI, so users don't need Node.js.
+  publish-mac:
+    # 每次合并到 master 都发布一个最新的 .dmg（滚动更新的 mac-latest），
+    # install.sh 一键安装和更新都从这里下载。正式版本号另外打 v* 标签发布（见 release.yml）。
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [backend, frontend]
+    needs: [backend, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -57,10 +55,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: web-dist
+          name: Songline-dmg
           path: dist
-      - run: tar -czf web-dist.tgz -C dist .
+      - run: cp dist/*.dmg Songline.dmg
       - run: |
-          gh release view web-latest >/dev/null 2>&1 || gh release create web-latest --prerelease \
-            --title "Web UI (latest build)" --notes "Prebuilt frontend for install.sh, rebuilt on every push to master."
-          gh release upload web-latest web-dist.tgz --clobber
+          gh release view mac-latest >/dev/null 2>&1 || gh release create mac-latest --prerelease \
+            --title "Songline（最新开发版）" \
+            --notes "master 每次更新都会自动重新打包。一键安装：curl -fsSL https://raw.githubusercontent.com/${GH_REPO}/master/install.sh | bash"
+          gh release upload mac-latest Songline.dmg --clobber

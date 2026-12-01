@@ -13,7 +13,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import AsyncIterator
 
-from . import pipeline
+from . import bili, pipeline, voice
+from .audio import load_pcm
 from .bili import BiliError
 from .cache import KVCache
 from .models import Job, JobOptions, Segment, Stage
@@ -70,6 +71,7 @@ class JobManager:
         self._cancel: set[str] = set()
         self._subs: dict[str, set[asyncio.Queue[Job | None]]] = defaultdict(set)
         self._worker: asyncio.Task | None = None
+        self._backfill: asyncio.Task | None = None
 
     async def start(self) -> None:
         # Resume anything interrupted by a restart.
@@ -81,8 +83,41 @@ class JobManager:
         self._worker = asyncio.create_task(self._work())
 
     async def stop(self) -> None:
-        if self._worker:
-            self._worker.cancel()
+        for task in (self._worker, self._backfill):
+            if task:
+                task.cancel()
+
+    def backfill_voice(self, audio_dir: Path) -> None:
+        """Jobs recognised before the voice check existed get checked in the background (seconds each)."""
+        self._backfill = asyncio.create_task(self._backfill_voice(audio_dir))
+
+    async def _backfill_voice(self, audio_dir: Path) -> None:
+        for job in self.store.list():
+            if job.stage != Stage.done or not job.video or len(job.timeline) < voice.MIN_ENTRIES:
+                continue
+            if any(e.voice is not None for e in job.timeline):
+                continue
+            stem = bili.audio_stem(job.video)
+            path = next((p for p in audio_dir.glob(f"{stem}.*") if p.suffix != ".json"), None)
+            if not path:
+                continue
+            try:
+                pcm = await asyncio.to_thread(load_pcm, path)
+                checked = [e.model_copy() for e in job.timeline]
+                if not await asyncio.to_thread(voice.check, pcm, checked):
+                    return  # model unavailable (offline?): try again next launch
+                del pcm
+            except Exception:
+                log.exception("voice backfill failed for %s", job.id)
+                continue
+            # The user may have corrected songs meanwhile: apply by position in the stream, not by index.
+            current = self.store.get(job.id)
+            if not current:
+                continue
+            found = {(e.start, e.end): e.voice for e in checked}
+            for e in current.timeline:
+                e.voice = found.get((e.start, e.end), e.voice)
+            self.save_and_publish(current)
 
     async def submit(self, url: str, options: JobOptions) -> Job:
         now = time.time()
@@ -124,6 +159,11 @@ class JobManager:
                 subs.discard(q)
                 if not subs:
                     del self._subs[job_id]
+
+    def save_and_publish(self, job: Job) -> None:
+        """Persist a change made outside the pipeline (e.g. a hand correction) and push it to watchers."""
+        self.store.save(job)
+        self._publish(job)
 
     def _publish(self, job: Job) -> None:
         for q in list(self._subs.get(job.id, ())):

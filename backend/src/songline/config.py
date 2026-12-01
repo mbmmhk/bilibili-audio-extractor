@@ -19,6 +19,8 @@ class Settings:
     chunk_seconds: int = int(os.environ.get("SONGLINE_CHUNK_SECONDS", "600"))
     # Optional Bilibili login cookie (SESSDATA) for videos that need it.
     bili_sessdata: str | None = os.environ.get("SONGLINE_BILI_SESSDATA") or None
+    # Compare each song's voice with the streamer's, to flag played recordings (see voice.py).
+    voice_check: bool = os.environ.get("SONGLINE_VOICE_CHECK", "1") != "0"
 
     @property
     def audio_dir(self) -> Path:

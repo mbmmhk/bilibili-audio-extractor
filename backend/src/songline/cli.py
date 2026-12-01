@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import time
-import webbrowser
 
 import typer
 from rich.console import Console
@@ -67,25 +66,21 @@ def run(
 
 
 @app.command()
-def serve(
-    host: str = "127.0.0.1",
-    port: int = 8765,
-    open_browser: bool = typer.Option(True, "--open/--no-open"),
-) -> None:
-    """启动本地网页版。"""
+def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+    """启动识别服务（Mac App 会自己启动它，一般不用手动运行）。"""
     import uvicorn
 
     from .api import create_app
 
-    if open_browser:
-        import threading
-
-        threading.Timer(1.2, lambda: webbrowser.open(f"http://{host}:{port}")).start()
     uvicorn.run(create_app(), host=host, port=port, log_level="warning")
 
 
 @app.command()
-def setup() -> None:
+def setup(
+    json_progress: bool = typer.Option(
+        False, "--json-progress", help='每秒输出一行 {"done": 字节, "total": 字节}，给 Mac App 显示进度用'
+    ),
+) -> None:
     """下载语音识别模型（约 1.6 GB，只需一次），这样第一次识别时不用等。"""
     from rich.progress import DownloadColumn, TransferSpeedColumn
 
@@ -93,7 +88,11 @@ def setup() -> None:
 
     repo = settings.whisper_model
     if model.cached(repo):
-        console.print("语音识别模型已就绪。")
+        if not json_progress:
+            console.print("语音识别模型已就绪。")
+        return
+    if json_progress:
+        model.ensure(repo, lambda done, total: print(json.dumps({"done": done, "total": total}), flush=True))
         return
     console.print(f"下载语音识别模型 {repo}（只需一次）…")
     with Progress(
