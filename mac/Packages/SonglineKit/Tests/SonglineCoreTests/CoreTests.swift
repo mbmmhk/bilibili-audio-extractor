@@ -10,7 +10,7 @@ let backendJob = """
           "duration":7823,"page":1,"pages":[{"page":1,"cid":2,"title":"p1","duration":7823}],"description":""},
  "timeline":[
    {"start":0.0,"end":180.5,"song":{"title":"寂寞沙洲冷","artist":"周传雄","netease_id":123},"confidence":0.9,
-    "sources":["lyrics","shazam"],"evidence":"…","alternatives":[]},
+    "sources":["lyrics","shazam"],"evidence":"…","alternatives":[],"voice":0.86},
    {"start":200.0,"end":260.0,"song":null,"confidence":0.4,"sources":["lyrics"],"evidence":"","alternatives":[]}
  ],
  "created_at":1795500000.5,"updated_at":1795500100.0}
@@ -24,6 +24,17 @@ let backendJob = """
     #expect(job.timeline[1].title == "未识别")
     #expect(job.tracks.map(\.title) == ["寂寞沙洲冷", "未识别"])
     #expect(job.tracks[0].albumTitle == "2026-08-10 直播回放")
+}
+
+@Test func voiceFlagsPlayedRecordingsUntilConfirmed() throws {
+    let job = try SonglineJSON.decoder().decode(Job.self, from: Data(backendJob.utf8))
+    #expect(job.timeline[0].voice == 0.86 && !job.timeline[0].voiceSuspect)
+    #expect(job.timeline[1].voice == nil && !job.timeline[1].voiceSuspect)  // 旧记录：没核对过，不提示
+
+    var played = TimelineEntry(start: 0, end: 20, song: SongRef(title: "窗外的雨", artist: ""), voice: 0.24)
+    #expect(played.voiceSuspect)
+    played.edited = true  // 用户确认过是主播唱的
+    #expect(!played.voiceSuspect)
 }
 
 @Test func unknownStageDoesNotBreakDecoding() throws {

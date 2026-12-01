@@ -21,6 +21,7 @@ struct FixSongSheet: View {
     @State private var confirmingRemove = false
 
     private let entry: TimelineEntry
+    private let track: Track
 
     init(job: Job, index: Int, library: LibraryModel, player: PlayerModel, ui: UIState) {
         self.job = job
@@ -30,6 +31,7 @@ struct FixSongSheet: View {
         self.ui = ui
         let entry = job.timeline[index]
         self.entry = entry
+        self.track = job.tracks[index]
         _title = State(initialValue: entry.song?.title ?? "")
         _artist = State(initialValue: entry.song?.artist ?? "")
         _startText = State(initialValue: formatTime(entry.start))
@@ -46,6 +48,8 @@ struct FixSongSheet: View {
                 Text("改过的歌会标成「已校对」，不再提示待确认。")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
+
+            if entry.voiceSuspect { voiceNotice }
 
             if !candidates.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -119,6 +123,34 @@ struct FixSongSheet: View {
             Text("比如这段其实是背景音乐或聊天。重新识别这场回放会恢复识别结果。")
         }
     }
+
+    /// 「可能是放的歌」：听一下，是主播唱的就确认（之后不再提示），不是就移除。
+    private var voiceNotice: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("这段听起来不像主播本人在唱", systemImage: "waveform.badge.exclamationmark")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.notice)
+            Text("可能是背景音乐、放的原唱或别人的翻唱。听一下再决定：")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button {
+                    player.play(job.tracks, startAt: index)
+                } label: {
+                    Label(isPlayingThis ? "正在播放" : "听一下", systemImage: isPlayingThis ? "speaker.wave.2.fill" : "play.fill")
+                }
+                .disabled(isPlayingThis)
+                Button("是主播唱的") { save() }
+                    .disabled(busy || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("不是，移除", role: .destructive) { confirmingRemove = true }
+            }
+            .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.notice.opacity(0.1)))
+    }
+
+    private var isPlayingThis: Bool { player.current?.id == track.id && player.isPlaying }
 
     /// 当前歌名 + 识别时的其他候选。
     private var candidates: [SongRef] {

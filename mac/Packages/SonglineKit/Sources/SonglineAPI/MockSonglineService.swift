@@ -77,12 +77,14 @@ extension MockSonglineService {
     public static let samples: [Job] = [
         Job(
             id: "demo-1119", url: "https://www.bilibili.com/video/BV1s6sa6aExh", stage: .done, progress: 1,
-            message: "完成：识别出 4 首",
+            message: "完成：识别出 5 首",
             video: VideoInfo(bvid: "BV1s6sa6aExh", title: "2026-11-19 直播回放（晚上）", owner: "示例主播", duration: 4302),
             timeline: [
                 TimelineEntry(start: 60, end: 290, song: SongRef(title: "小星星", artist: "汪苏泷"), confidence: 0.95),
                 TimelineEntry(start: 480, end: 720, song: SongRef(title: "遇见", artist: "孙燕姿"), confidence: 0.9),
                 TimelineEntry(start: 840, end: 1020, song: SongRef(title: "浪漫爱", artist: "刘瑞琦"), confidence: 0.85),
+                TimelineEntry(start: 1030, end: 1052, song: SongRef(title: "窗外的雨", artist: "苏打绿"), confidence: 0.9,
+                              voice: 0.24),
                 TimelineEntry(start: 1100, end: 1160, song: nil, confidence: 0.4),
             ],
             createdAt: 1_795_500_000

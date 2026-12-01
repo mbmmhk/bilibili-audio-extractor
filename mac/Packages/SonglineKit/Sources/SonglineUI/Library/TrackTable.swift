@@ -12,6 +12,8 @@ struct TrackItem: Identifiable {
     var alternatives: [SongRef] = []
     /// 用户亲手校对过。
     var edited = false
+    /// 听起来不像主播本人在唱（见 TimelineEntry.voiceSuspect）。
+    var voiceSuspect = false
     /// 原识别记录被删掉、现在播不了。
     var unavailable = false
     /// 第三列显示的文字（出现于 / 收藏于 / 播放于）。生成这一行时就算好：
@@ -172,14 +174,11 @@ private struct TrackRowView: View {
                             Image(systemName: "checkmark.seal.fill")
                                 .font(.system(size: 11)).foregroundStyle(.green.opacity(0.8))
                                 .help("已校对")
+                        } else if item.voiceSuspect {
+                            hint("可能是放的歌", color: Theme.notice,
+                                 help: "听起来不像主播本人在唱，可能是背景音乐、放的原唱或别人的翻唱。")
                         } else if let c = item.confidence, c < 0.6, track.title != "未识别" {
-                            if let fix {
-                                Button(action: fix) { Badge(text: "待确认", color: Theme.warning) }
-                                    .buttonStyle(.plain)
-                                    .help(alternativesHelp + "\n点一下修正")
-                            } else {
-                                Badge(text: "待确认", color: Theme.warning).help(alternativesHelp)
-                            }
+                            hint("待确认", color: Theme.warning, help: alternativesHelp)
                         }
                     }
                     if !track.artist.isEmpty {
@@ -231,6 +230,18 @@ private struct TrackRowView: View {
             EqualizerBars(playing: isPlaying)
         } else {
             Text("\(number)").font(.system(size: 12)).foregroundStyle(.tertiary).monospacedDigit()
+        }
+    }
+
+    /// 标签；能修正时点一下打开修正面板。
+    @ViewBuilder
+    private func hint(_ text: String, color: Color, help: String) -> some View {
+        if let fix {
+            Button(action: fix) { Badge(text: text, color: color) }
+                .buttonStyle(.plain)
+                .help(help + "\n点一下确认或修正")
+        } else {
+            Badge(text: text, color: color).help(help)
         }
     }
 

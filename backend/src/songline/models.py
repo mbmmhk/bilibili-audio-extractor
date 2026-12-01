@@ -57,6 +57,8 @@ class TimelineEntry(BaseModel):
     evidence: str = ""  # a transcript line that matched
     alternatives: list[SongRef] = Field(default_factory=list)
     edited: bool = False  # the user corrected this entry by hand
+    # How close the singer's voice is to the stream's main voice (see voice.py). None = not checked.
+    voice: float | None = None
 
 
 class Stage(str, Enum):

@@ -71,7 +71,7 @@ struct PlaylistPage: View {
     private var items: [TrackItem] {
         zip(job.tracks, job.timeline).map { track, entry in
             TrackItem(track: track, confidence: entry.confidence, alternatives: entry.alternatives,
-                      edited: entry.edited, time: formatTime(entry.start))
+                      edited: entry.edited, voiceSuspect: entry.voiceSuspect, time: formatTime(entry.start))
         }
     }
 
@@ -101,6 +101,8 @@ struct PlaylistPage: View {
         var parts: [String] = []
         if let owner = job.video?.owner { parts.append(owner) }
         if !job.timeline.isEmpty { parts.append("\(job.timeline.count) 首") }
+        let suspects = job.timeline.filter(\.voiceSuspect).count
+        if suspects > 0 { parts.append("\(suspects) 首可能是放的歌") }
         if let d = job.video?.duration { parts.append(formatTime(Double(d))) }
         return parts.joined(separator: "  ·  ")
     }

@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-from . import bili, model
+from . import bili, model, voice
 from .audio import SAMPLE_RATE, load_pcm
 from .cache import KVCache
 from .config import settings
@@ -142,6 +142,13 @@ async def run(job: Job, ctx: Context) -> Job:
                 raise JobCancelled()
     finally:
         await client.aclose()
+
+    # 6. Voice check: flag songs that sound like a played recording rather than the streamer.
+    if settings.voice_check and job.timeline:
+        await set_stage(Stage.verifying, 1, "核对是不是主播本人在唱…")
+        await asyncio.to_thread(voice.check, pcm, job.timeline)
+        if ctx.is_cancelled():
+            raise JobCancelled()
 
     note = ""
     if job.options.shazam and skipped:

@@ -16,6 +16,8 @@ public enum Theme {
     static let hover = Color.primary.opacity(0.055)
     static let separator = Color.primary.opacity(0.08)
     static let warning = Color(red: 0.95, green: 0.6, blue: 0.2)
+    /// 「可能是放的歌」这类提示。
+    static let notice = Color(red: 0.42, green: 0.5, blue: 0.95)
 
     // MARK: 尺寸
 

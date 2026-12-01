@@ -90,10 +90,13 @@ public struct TimelineEntry: Codable, Sendable, Hashable {
     public var alternatives: [SongRef]
     /// 用户亲手改过（歌名或时间）。改过的不再标「待确认」。
     public var edited: Bool
+    /// 唱歌的声音和这场主播的声音有多像（余弦相似度，约 -1...1）。nil = 没核对过（旧记录、歌太少）。
+    public var voice: Double?
 
     public init(
         start: Double, end: Double, song: SongRef?, confidence: Double = 1,
-        sources: [String] = ["lyrics"], evidence: String = "", alternatives: [SongRef] = [], edited: Bool = false
+        sources: [String] = ["lyrics"], evidence: String = "", alternatives: [SongRef] = [], edited: Bool = false,
+        voice: Double? = nil
     ) {
         self.start = start
         self.end = end
@@ -103,10 +106,11 @@ public struct TimelineEntry: Codable, Sendable, Hashable {
         self.evidence = evidence
         self.alternatives = alternatives
         self.edited = edited
+        self.voice = voice
     }
 
     private enum CodingKeys: String, CodingKey {
-        case start, end, song, confidence, sources, evidence, alternatives, edited
+        case start, end, song, confidence, sources, evidence, alternatives, edited, voice
     }
 
     public init(from decoder: Decoder) throws {
@@ -120,10 +124,17 @@ public struct TimelineEntry: Codable, Sendable, Hashable {
         alternatives = try c.decodeIfPresent([SongRef].self, forKey: .alternatives) ?? []
         // 旧版后端没有这个字段。
         edited = try c.decodeIfPresent(Bool.self, forKey: .edited) ?? false
+        voice = try c.decodeIfPresent(Double.self, forKey: .voice)
     }
 
     /// 要不要提醒用户确认：把握不大、而且没有人工改过。
     public var needsReview: Bool { !edited && song != nil && confidence < 0.6 }
+
+    /// 低于它就提示「可能是放的歌」。和后端 voice.SUSPECT_BELOW 保持一致。
+    public static let voiceSuspectBelow = 0.35
+
+    /// 听起来不像主播本人在唱：可能是背景音乐、放的原唱或别人的翻唱。只是提示，确认过（改过）就不再提示。
+    public var voiceSuspect: Bool { !edited && (voice.map { $0 < Self.voiceSuspectBelow } ?? false) }
 
     public var duration: Double { max(0, end - start) }
     public var title: String { song?.title ?? "未识别" }

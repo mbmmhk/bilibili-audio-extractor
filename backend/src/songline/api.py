@@ -43,6 +43,8 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await manager.start()
+        if settings.voice_check:
+            manager.backfill_voice(settings.audio_dir)
         yield
         await manager.stop()
 
