@@ -96,7 +96,7 @@ import SonglineCore
 
 // MARK: - 搜索、自动刷新
 
-/// 记录会在「别处」改变的假服务：模拟在网页版里删掉了一条。
+/// 记录会在「别处」改变的假服务：模拟在命令行或另一个窗口里删掉了一条。
 final class ChangingService: SonglineService, @unchecked Sendable {
     private let lock = NSLock()
     private var current = MockSonglineService.samples

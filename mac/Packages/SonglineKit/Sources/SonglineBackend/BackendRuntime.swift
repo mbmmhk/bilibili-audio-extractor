@@ -18,7 +18,7 @@ public enum BackendState: Sendable, Equatable {
 public final class BackendRuntime {
     public private(set) var state: BackendState = .idle
     public let paths: BackendPaths
-    /// 通常是 8765（浏览器书签「发送到 Songline」用的就是它）；被别的程序占了时会换一个空闲端口。
+    /// 通常是 8765；被别的程序占了时会换一个空闲端口。
     public private(set) var port: Int
     public let preferredPort: Int
 
@@ -114,7 +114,7 @@ public final class BackendRuntime {
     private func launchServer() throws {
         let process = Process()
         process.executableURL = paths.songline
-        process.arguments = ["serve", "--no-open", "--port", String(port)]
+        process.arguments = ["serve", "--port", String(port)]
         let log = openLog()
         process.standardOutput = log
         process.standardError = log

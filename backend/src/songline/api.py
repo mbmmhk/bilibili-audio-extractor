@@ -1,16 +1,13 @@
-"""HTTP API (and static hosting of the built web UI)."""
+"""HTTP API used by the Mac app (and anything else that wants to drive recognition)."""
 
 from __future__ import annotations
 
 import json
-import os
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import bili
@@ -155,14 +152,5 @@ def create_app() -> FastAPI:
         if not files:
             raise HTTPException(404, "音频尚未下载")
         return FileResponse(files[0], media_type="audio/mp4" if files[0].suffix in (".m4a", ".mp4") else None)
-
-    web_dir = Path(os.environ.get("SONGLINE_WEB_DIR", Path(__file__).resolve().parents[3] / "frontend" / "dist"))
-    if web_dir.is_dir():
-        app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="assets")
-
-        @app.get("/{path:path}", include_in_schema=False)
-        async def spa(path: str):
-            f = web_dir / path
-            return FileResponse(f if path and f.is_file() else web_dir / "index.html")
 
     return app

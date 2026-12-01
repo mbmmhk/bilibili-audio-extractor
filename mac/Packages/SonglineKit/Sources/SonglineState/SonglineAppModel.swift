@@ -52,7 +52,7 @@ public final class SonglineAppModel {
         }
     }
 
-    /// App 切回前台时调用：重新读取记录，这样在网页版或命令行里的改动也能看到。
+    /// App 切回前台时调用：重新读取记录，这样在命令行里的改动也能看到。
     /// 频繁切换窗口时最多每 `refreshInterval` 秒刷新一次。
     public func appDidBecomeActive(now: Date = Date()) {
         guard let library, now.timeIntervalSince(lastRefresh) >= Self.refreshInterval else { return }

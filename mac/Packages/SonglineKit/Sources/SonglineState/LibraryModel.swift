@@ -56,7 +56,7 @@ public final class LibraryModel {
         upsert(try await service.deleteEntry(jobID: job.id, index: index))
     }
 
-    /// 重新读取所有记录（在网页版或命令行里新建、删除的也会出现）。
+    /// 重新读取所有记录（在命令行里新建、删除的也会出现）。
     public func refresh() async {
         do {
             jobs = try await service.jobs()
@@ -78,7 +78,7 @@ public final class LibraryModel {
     }
 
     /// 打开一个 B 站视频：已经识别完的直接选中它，没有的才新建识别。
-    /// 返回打开的那条记录。（「发送到 Songline」、拖进来的链接、`songline://` 都走这里。）
+    /// 返回打开的那条记录。（浏览器书签、拖进来的链接、`songline://` 都走这里。）
     @discardableResult
     public func open(_ text: String, shazam: Bool = true) async throws -> Job {
         if let (bvid, page) = BiliLink.video(in: text),

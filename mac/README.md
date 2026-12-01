@@ -17,7 +17,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 - 构建时，`scripts/bundle-backend.sh` 会把 `backend/` 和 uv 复制进 App；改了 Python 代码，重新 Run 就会自动更新。
 - Python 环境装在 `~/Library/Application Support/Songline/venv`，日志在同目录的 `backend.log`。
-- 识别记录在 `~/.songline`，和命令行版、一键安装版共用。
+- 识别记录在 `~/.songline`，和命令行版共用。
 - 如果 8765 端口已经有一个 Songline 在跑（比如你同时开着 `songline serve`），App 会直接用那个。
 
 ## 打包和发布
@@ -27,6 +27,8 @@ mac/scripts/package.sh 0.1.0
 ```
 
 生成 `mac/dist/Songline-0.1.0.dmg`：Release 版 App，只支持 Apple Silicon，uv 也打在里面，朋友的电脑上不用装 Xcode 或 uv。
+
+合并到 master 后，CI 会自动打包并更新 `mac-latest` 这个 Release，朋友用一键安装命令（见根目录 README）装到的就是它。
 
 正式发布：给要发布的提交打一个版本号标签并推上去，CI 会自动打包，并发布到 GitHub Releases：
 

@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import time
-import webbrowser
 
 import typer
 from rich.console import Console
@@ -67,20 +66,12 @@ def run(
 
 
 @app.command()
-def serve(
-    host: str = "127.0.0.1",
-    port: int = 8765,
-    open_browser: bool = typer.Option(True, "--open/--no-open"),
-) -> None:
-    """启动本地网页版。"""
+def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+    """启动识别服务（Mac App 会自己启动它，一般不用手动运行）。"""
     import uvicorn
 
     from .api import create_app
 
-    if open_browser:
-        import threading
-
-        threading.Timer(1.2, lambda: webbrowser.open(f"http://{host}:{port}")).start()
     uvicorn.run(create_app(), host=host, port=port, log_level="warning")
 
 

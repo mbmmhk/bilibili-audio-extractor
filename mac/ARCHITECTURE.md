@@ -44,7 +44,7 @@ Songline 的数据天然就是音乐播放器的数据：
 
 ## 2. 总体结构
 
-识别能力（Python 后端）原样复用；界面全部用 SwiftUI 重写。原来的网页界面继续保留，给浏览器和一键安装版的用户用，App 不依赖它。
+识别能力（Python 后端）原样复用；界面全部用 SwiftUI 重写。早期的网页界面已经删掉，App 是唯一的界面。
 
 ```mermaid
 flowchart TB
@@ -135,11 +135,11 @@ notInstalled → installing(步骤, 进度) → starting → running(baseURL)
 - 构建时，`bundle-backend.sh` 把 `backend/`（不含 `.venv`）和 `uv` 程序（约 28 MB）复制进 `Songline.app/Contents/Resources/`。App 和后端版本永远一致。
 - 首次打开时，用打包进来的 `uv` 在 `~/Library/Application Support/Songline/venv` 装好 Python 3.12 和依赖，再下载语音模型（约 1.6 GB），引导页显示进度。这部分不打进 App，安装包只有几十 MB。
 - 用 `uv.lock` 的哈希判断依赖有没有变化。App 更新后依赖没变，就不用重装。
-- 识别记录仍然放在 `~/.songline`，和命令行版、一键安装版共用，原来的历史记录都还在。
+- 识别记录仍然放在 `~/.songline`，和命令行版共用；以前网页版的历史记录也都还在。
 
 **5.2 后端进程：子进程，固定端口 8765**
-- 用 `Process` 启动 `songline serve --no-open --port 8765`，轮询 `/api/jobs`，返回正常就算就绪。
-- 如果 8765 已经被一个正在运行的 Songline 占用，就直接连那个，不再启动第二个。浏览器里的「发送到 Songline」书签也因此继续有效。
+- 用 `Process` 启动 `songline serve --port 8765`，轮询 `/api/jobs`，返回正常就算就绪。
+- 如果 8765 已经被一个正在运行的 Songline 占用，就直接连那个，不再启动第二个。
 - App 退出时先发 SIGTERM，等 3 秒还没退出就强制结束。后端意外退出时自动重启，最多 3 次，之后在界面上显示错误和日志。
 
 **5.3 播放：一首歌 = 回放音频里的一段**
@@ -154,7 +154,6 @@ notInstalled → installing(步骤, 进度) → starting → running(baseURL)
 **5.5 我喜欢的歌：存在本机（JSON 文件）**
 - 收藏时记下 `bvid + 第几 P + 开始时间 + 歌名`，不依赖后端的任务 id。删除并重新识别同一场回放后，收藏依然能对上（开始时间允许 30 秒内的出入）。
 - 存在 `~/Library/Application Support/Songline/library.json`。原计划用 SwiftData，实际改用 JSON：数据量小，不用处理数据库迁移，出问题可以直接打开文件看，测试也简单。
-- 不改后端，网页版不受影响。
 
 **5.8 外部链接**
 - `songline://open?url=<B 站链接>`：App 已注册这个链接格式，浏览器书签或其他 App 可以直接把视频交给 Songline。
