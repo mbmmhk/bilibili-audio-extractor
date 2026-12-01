@@ -26,8 +26,7 @@ struct PlaylistPage: View {
                         StreamTimeline(job: job, duration: Double(duration), player: player)
                     }
                     if !job.timeline.isEmpty {
-                        TrackTable(items: items, model: model, player: player, ui: ui,
-                                   timeText: { formatTime(job.timeline[$0].start) })
+                        TrackTable(items: items, model: model, player: player, ui: ui)
                     } else if job.isFinished, job.stage == .done {
                         ContentUnavailableView("这场没有识别出歌", systemImage: "music.note",
                                                description: Text("可能是纯聊天或纯伴奏。可以打开「音频指纹交叉核对」再识别一次。"))
@@ -58,7 +57,8 @@ struct PlaylistPage: View {
 
     private var items: [TrackItem] {
         zip(job.tracks, job.timeline).map { track, entry in
-            TrackItem(track: track, confidence: entry.confidence, alternatives: entry.alternatives)
+            TrackItem(track: track, confidence: entry.confidence, alternatives: entry.alternatives,
+                      time: formatTime(entry.start))
         }
     }
 

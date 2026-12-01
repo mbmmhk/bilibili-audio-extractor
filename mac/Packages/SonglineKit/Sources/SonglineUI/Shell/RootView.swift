@@ -130,9 +130,9 @@ struct MainShell: View {
             }
         }
         if provider.canLoadObject(ofClass: URL.self) {
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in if let url { open(url.absoluteString) } }
+            _ = provider.loadObject(ofClass: URL.self) { @Sendable url, _ in if let url { open(url.absoluteString) } }
         } else {
-            _ = provider.loadObject(ofClass: String.self) { text, _ in if let text { open(text) } }
+            _ = provider.loadObject(ofClass: String.self) { @Sendable text, _ in if let text { open(text) } }
         }
         return true
     }

@@ -75,3 +75,14 @@ final class LockedLines: @unchecked Sendable {
     #expect(bound == 0)
     #expect(!BackendRuntime.isPortFree(free))
 }
+
+@Test func orphanCleanupOnlyTouchesSonglineServers() throws {
+    let paths = try fakeBackend()
+    try FileManager.default.createDirectory(at: paths.support, withIntermediateDirectories: true)
+    // 一个和 Songline 无关的进程（这次测试自己）：不能被关掉，记录文件要清掉。
+    try String(ProcessInfo.processInfo.processIdentifier).write(to: paths.serverPID, atomically: true, encoding: .utf8)
+    BackendRuntime.stopOrphanedServer(pidFile: paths.serverPID)
+    #expect(!FileManager.default.fileExists(atPath: paths.serverPID.path))
+    let me = try #require(BackendRuntime.processInfo(ProcessInfo.processInfo.processIdentifier))
+    #expect(me.ppid != 1 && !me.command.isEmpty)
+}

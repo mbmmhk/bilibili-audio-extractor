@@ -12,27 +12,41 @@ final class NowPlayingCenter {
 
     init(player: PlayerModel) {
         self.player = player
+        Self.registerCommands(for: self)
+    }
+
+    // 系统会在它自己的后台线程上调用下面这些回调（媒体键、取封面）。
+    // 回调如果在 @MainActor 的方法里创建，Swift 6 会把它当成「只能在主线程运行」，
+    // 系统在别的线程调用时运行时检查直接让 App 崩溃。所以都放在 nonisolated 的地方创建，
+    // 需要碰播放器时再切回主线程。
+
+    private nonisolated static func registerCommands(for center: NowPlayingCenter) {
         let commands = MPRemoteCommandCenter.shared()
-        commands.playCommand.addTarget { [weak self] _ in self?.run { $0.resume() } ?? .commandFailed }
-        commands.pauseCommand.addTarget { [weak self] _ in self?.run { $0.pause() } ?? .commandFailed }
-        commands.togglePlayPauseCommand.addTarget { [weak self] _ in self?.run { $0.togglePlay() } ?? .commandFailed }
-        commands.nextTrackCommand.addTarget { [weak self] _ in self?.run { $0.next() } ?? .commandFailed }
-        commands.previousTrackCommand.addTarget { [weak self] _ in self?.run { $0.previous() } ?? .commandFailed }
-        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (PlayerModel) -> Void) {
+            command.addTarget { [weak center] _ in
+                guard let center else { return .commandFailed }
+                Task { @MainActor in if let player = center.player { action(player) } }
+                return .success
+            }
+        }
+        on(commands.playCommand) { $0.resume() }
+        on(commands.pauseCommand) { $0.pause() }
+        on(commands.togglePlayPauseCommand) { $0.togglePlay() }
+        on(commands.nextTrackCommand) { $0.next() }
+        on(commands.previousTrackCommand) { $0.previous() }
+        commands.changePlaybackPositionCommand.addTarget { [weak center] event in
+            guard let center, let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let position = event.positionTime
-            return self?.run { p in
-                if let d = p.current?.duration, d > 0 { p.seek(toFraction: position / d) }
-            } ?? .commandFailed
+            Task { @MainActor in
+                if let p = center.player, let d = p.current?.duration, d > 0 { p.seek(toFraction: position / d) }
+            }
+            return .success
         }
     }
 
-    /// 系统的回调可能不在主线程上，这里统一切回主线程执行。
-    private nonisolated func run(_ action: @escaping @MainActor (PlayerModel) -> Void) -> MPRemoteCommandHandlerStatus {
-        Task { @MainActor [weak self] in
-            if let player = self?.player { action(player) }
-        }
-        return .success
+    /// 系统要封面时直接返回已经加载好的图，不碰主线程。
+    nonisolated static func makeArtwork(_ box: ImageBox) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: box.image.size) { @Sendable _ in box.image }
     }
 
     /// 换歌了：更新歌名并重新加载封面。
@@ -44,8 +58,7 @@ final class NowPlayingCenter {
         artworkTask = Task { [weak self] in
             guard let (data, _) = try? await URLSession.shared.data(from: url),
                   let image = NSImage(data: data), !Task.isCancelled else { return }
-            let box = ImageBox(image: image)
-            self?.artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in box.image }
+            self?.artwork = Self.makeArtwork(ImageBox(image: image))
             self?.update()
         }
     }
@@ -75,7 +88,7 @@ final class NowPlayingCenter {
 
 /// 封面图交给系统时要跨线程。图片加载完就不再改动，所以可以安全共享。
 /// （新版 SDK 里 NSImage 已经是 Sendable，旧版还不是，用这个包装两边都能编译。）
-private final class ImageBox: @unchecked Sendable {
+final class ImageBox: @unchecked Sendable {
     let image: NSImage
     init(image: NSImage) { self.image = image }
 }

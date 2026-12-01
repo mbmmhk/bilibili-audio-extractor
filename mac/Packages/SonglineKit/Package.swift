@@ -34,6 +34,7 @@ let package = Package(
         .testTarget(name: "SonglineCoreTests", dependencies: ["SonglineCore"]),
         .testTarget(name: "SonglineAPITests", dependencies: ["SonglineAPI"]),
         .testTarget(name: "SonglineBackendTests", dependencies: ["SonglineBackend"]),
+        .testTarget(name: "SonglinePlayerTests", dependencies: ["SonglinePlayer"]),
         .testTarget(name: "SonglineStoreTests", dependencies: ["SonglineStore"]),
         .testTarget(name: "SonglineStateTests", dependencies: ["SonglineState", "SonglineAPI", "SonglineStore"]),
     ]

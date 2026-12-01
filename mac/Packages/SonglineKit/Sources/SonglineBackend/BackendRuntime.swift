@@ -51,6 +51,7 @@ public final class BackendRuntime {
             state = .running(baseURL)
             return
         }
+        Self.stopOrphanedServer(pidFile: paths.serverPID)
         do {
             try FileManager.default.createDirectory(at: paths.support, withIntermediateDirectories: true)
             try await installIfNeeded()
@@ -117,12 +118,14 @@ public final class BackendRuntime {
         let log = openLog()
         process.standardOutput = log
         process.standardError = log
-        process.terminationHandler = { [weak self] p in
+        // 进程退出的回调在后台线程上：不能写成只能在主线程运行的闭包。
+        process.terminationHandler = { @Sendable [weak self] p in
             let status = p.terminationStatus
             Task { @MainActor in self?.serverExited(status: status) }
         }
         try process.run()
         server = process
+        try? String(process.processIdentifier).write(to: paths.serverPID, atomically: true, encoding: .utf8)
     }
 
     private func serverExited(status: Int32) {
@@ -139,6 +142,7 @@ public final class BackendRuntime {
     }
 
     private func stopServer() {
+        try? FileManager.default.removeItem(at: paths.serverPID)
         guard let process = server, process.isRunning else { return }
         process.terminate()  // SIGTERM
         let deadline = Date().addingTimeInterval(3)
@@ -260,5 +264,37 @@ extension BackendRuntime {
                 Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
             }
         }
+    }
+}
+
+// MARK: - 上次崩溃留下的识别服务
+
+extension BackendRuntime {
+    /// App 崩溃时来不及关掉识别服务，它会一直留在后台。启动时检查上次记下的进程：
+    /// 还在运行、确实是 `songline serve`、而且已经没有父进程（被系统收养，父进程号是 1），就把它关掉。
+    nonisolated static func stopOrphanedServer(pidFile: URL) {
+        defer { try? FileManager.default.removeItem(at: pidFile) }
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
+              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1,
+              let (ppid, command) = processInfo(pid), ppid == 1, command.contains("songline serve")
+        else { return }
+        kill(pid, SIGTERM)
+    }
+
+    /// 某个进程的父进程号和命令行（用 ps 查，查不到返回 nil）。
+    nonisolated static func processInfo(_ pid: Int32) -> (ppid: Int32, command: String)? {
+        let ps = Process()
+        ps.executableURL = URL(filePath: "/bin/ps")
+        ps.arguments = ["-o", "ppid=,command=", "-p", String(pid)]
+        let pipe = Pipe()
+        ps.standardOutput = pipe
+        ps.standardError = FileHandle.nullDevice
+        guard (try? ps.run()) != nil else { return nil }
+        ps.waitUntilExit()
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ps.terminationStatus == 0, let space = out.firstIndex(of: " "),
+              let ppid = Int32(out[..<space]) else { return nil }
+        return (ppid, String(out[space...]).trimmingCharacters(in: .whitespaces))
     }
 }

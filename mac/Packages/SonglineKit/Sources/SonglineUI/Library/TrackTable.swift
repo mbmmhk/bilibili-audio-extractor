@@ -12,6 +12,9 @@ struct TrackItem: Identifiable {
     var alternatives: [SongRef] = []
     /// 原识别记录被删掉、现在播不了。
     var unavailable = false
+    /// 第三列显示的文字（出现于 / 收藏于 / 播放于）。生成这一行时就算好：
+    /// 列表随时可能变化（取消收藏、识别校正），不能事后拿行号回头去查。
+    var time = ""
 
     var id: String { track.id }
 }
@@ -26,7 +29,6 @@ struct TrackTable: View {
     var showAlbum = false
     /// 第三列的标题和内容：歌单页是「出现于」，最近播放是「播放时间」等。
     var timeColumn = "出现于"
-    var timeText: (Int) -> String = { _ in "" }
     var highlight = ""
     @State private var selection: Int?
 
@@ -37,7 +39,7 @@ struct TrackTable: View {
             header
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                 TrackRowView(
-                    item: item, number: i + 1, showAlbum: showAlbum, time: timeText(i), highlight: highlight,
+                    item: item, number: i + 1, showAlbum: showAlbum, time: item.time, highlight: highlight,
                     isCurrent: player.current?.id == item.track.id, isPlaying: player.isPlaying,
                     isSelected: selection == i, isFavorite: model.store.isFavorite(item.track),
                     // 点正在播放的那首：暂停 / 继续，而不是从头再播。
@@ -72,6 +74,7 @@ struct TrackTable: View {
     }
 
     private func play(_ index: Int) {
+        guard items.indices.contains(index) else { return }
         guard !items[index].unavailable else {
             ui.show(toast: "原识别记录已删除，重新识别这场回放后就能播放")
             return
@@ -95,7 +98,7 @@ struct TrackTable: View {
         case .up: selection = max(0, (selection ?? items.count) - 1)
         case .down: selection = min(items.count - 1, (selection ?? -1) + 1)
         case .enter:
-            guard let selection else { return false }
+            guard let selection, items.indices.contains(selection) else { return false }
             play(selection)
         }
         return true

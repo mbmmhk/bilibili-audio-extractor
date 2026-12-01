@@ -80,7 +80,8 @@ struct StreamTimeline: View {
     @ViewBuilder private func tooltip(at hover: (x: CGFloat, index: Int?), width: CGFloat) -> some View {
         let t = Double(hover.x / width) * duration
         let text: String = {
-            guard let i = hover.index else { return "\(formatTime(t)) · 聊天" }
+            // 识别还在进行时歌单会变：悬停时记下的位置可能已经不存在了。
+            guard let i = hover.index, job.timeline.indices.contains(i) else { return "\(formatTime(t)) · 聊天" }
             let e = job.timeline[i]
             return "\(formatTime(e.start)) · \(e.title)" + (e.artist.isEmpty ? "" : " - \(e.artist)")
         }()

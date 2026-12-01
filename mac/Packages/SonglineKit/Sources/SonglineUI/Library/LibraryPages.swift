@@ -38,8 +38,8 @@ struct SearchPage: View {
                 if !results.tracks.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionTitle("歌曲")
-                        TrackTable(items: results.tracks.map { TrackItem(track: $0) }, model: model, player: player, ui: ui,
-                                   showAlbum: true, timeText: { formatTime(results.tracks[$0].start) }, highlight: query)
+                        TrackTable(items: results.tracks.map { TrackItem(track: $0, time: formatTime($0.start)) },
+                                   model: model, player: player, ui: ui, showAlbum: true, highlight: query)
                     }
                 }
             }
@@ -64,12 +64,13 @@ struct SavedSongsPage: View {
     /// 收藏对应回能播的歌；原记录删掉的显示成灰色。
     private var items: [TrackItem] {
         saved.map { song in
-            if let track = model.tracks(for: [song]).first { return TrackItem(track: track) }
+            let time = relative(song.date)
+            if let track = model.tracks(for: [song]).first { return TrackItem(track: track, time: time) }
             var track = Track(jobID: "missing-\(song.id)", index: 0, start: song.start, end: song.end, title: song.title,
                               artist: song.artist, albumTitle: song.albumTitle, coverURL: song.coverURL,
                               bvid: song.bvid, page: song.page)
             track.index = -1
-            return TrackItem(track: track, unavailable: true)
+            return TrackItem(track: track, unavailable: true, time: time)
         }
     }
 
@@ -118,8 +119,7 @@ struct SavedSongsPage: View {
                     .padding(.top, 30)
                 } else {
                     TrackTable(items: items, model: model, player: player, ui: ui, showAlbum: true,
-                               timeColumn: kind == .favorites ? "收藏于" : "播放于",
-                               timeText: { relative(saved[$0].date) })
+                               timeColumn: kind == .favorites ? "收藏于" : "播放于")
                 }
             }
             .padding(.horizontal, Theme.pagePadding)

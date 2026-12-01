@@ -32,6 +32,8 @@ public struct BackendPaths: Sendable {
     public var songline: URL { venv.appending(path: "bin/songline") }
     public var installStamp: URL { support.appending(path: "installed-backend.sha256") }
     public var log: URL { support.appending(path: "backend.log") }
+    /// 正在运行的识别服务的进程号（App 崩溃后用来清理残留进程）。
+    public var serverPID: URL { support.appending(path: "server.pid") }
 
     /// 找 uv：优先用打包进 App 的，其次是常见的安装位置。
     public func findUV(fileManager: FileManager = .default) -> URL? {

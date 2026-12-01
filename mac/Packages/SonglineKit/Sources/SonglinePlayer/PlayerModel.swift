@@ -92,8 +92,9 @@ public final class PlayerModel {
     public func seek(to position: Double) {
         time = position
         seeking = true
+        // 跳转完成的回调可能在任意线程上：标成 @Sendable，不要被当成只能在主线程运行。
         player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
-            [weak self] _ in
+            @Sendable [weak self] _ in
             Task { @MainActor in
                 self?.seeking = false
                 self?.nowPlaying?.update()
