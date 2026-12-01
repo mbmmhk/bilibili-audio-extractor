@@ -178,6 +178,12 @@ public final class SonglineAppModel {
             self?.saveSession()
         }
         self.player = player
+        if systemIntegration {
+            library.onJobFinished = { [weak library] job in
+                let (title, body) = FinishNotifier.content(for: job, remaining: library?.activeJobs.count ?? 0)
+                Task.detached { await FinishNotifier.post(title: title, body: body, id: job.id) }
+            }
+        }
         Task {
             await library.refresh()
             restoreSession()

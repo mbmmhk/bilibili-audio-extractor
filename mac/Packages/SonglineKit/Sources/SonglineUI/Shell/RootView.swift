@@ -108,6 +108,12 @@ struct MainShell: View {
                 SavedSongsPage(kind: .favorites, model: model, library: library, player: player, ui: ui)
             case .recent:
                 SavedSongsPage(kind: .recent, model: model, library: library, player: player, ui: ui)
+            case .browse:
+                if let browse = ui.browse {
+                    BrowsePage(browse: browse, library: library, ui: ui)
+                } else {
+                    RecognizePage(model: model, library: library, ui: ui)
+                }
             case let .job(id):
                 if let job = library.job(id) {
                     PlaylistPage(job: job, model: model, library: library, player: player, ui: ui)
@@ -131,7 +137,11 @@ struct MainShell: View {
         guard let provider = providers.first else { return false }
         let open: @Sendable (String) -> Void = { text in
             Task { @MainActor in
-                if BiliLink.looksLikeVideo(text) {
+                if LibraryModel.isBrowseLink(text) {
+                    // UP 主主页、合集、系列：放进识别页的输入框，出卡片去浏览。
+                    ui.pendingLink = text
+                    ui.go(.recognize, library: library)
+                } else if BiliLink.looksLikeVideo(text) {
                     model.open(link: text)
                 } else {
                     ui.show(toast: "这不是 B 站视频链接")

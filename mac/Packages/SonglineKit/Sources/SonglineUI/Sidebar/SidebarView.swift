@@ -29,6 +29,8 @@ struct SidebarView: View {
                     NavRow(title: "最近播放", systemImage: "clock.fill",
                            selected: !ui.isSearching && ui.route == .recent) { ui.go(.recent, library: library) }
 
+                    if !library.activeJobs.isEmpty { queue }
+
                     Text("直播回放")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -36,14 +38,15 @@ struct SidebarView: View {
                         .padding(.top, 18)
                         .padding(.bottom, 4)
 
-                    if library.visibleJobs.isEmpty {
+                    if finishedJobs.isEmpty {
                         Text("识别过的直播回放会出现在这里")
                             .font(.caption).foregroundStyle(.tertiary)
                             .padding(.horizontal, 10)
                     }
-                    ForEach(library.visibleJobs) { job in
+                    ForEach(finishedJobs) { job in
                         JobRow(job: job, selected: !ui.isSearching && ui.route == .job(job.id),
-                               playing: player.current?.jobID == job.id && player.isPlaying) {
+                               playing: player.current?.jobID == job.id && player.isPlaying,
+                               isNew: library.unseenFinished.contains(job.id)) {
                             ui.go(.job(job.id), library: library)
                         }
                         .contextMenu { menu(for: job) }
@@ -53,6 +56,7 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, Theme.playerBarHeight + 24)
                 .animation(Theme.Motion.standard, value: library.visibleJobs.map(\.id))
+                .animation(Theme.Motion.standard, value: library.activeJobs.map(\.id))
             }
             .scrollIndicators(.never)
         }
@@ -93,6 +97,33 @@ struct SidebarView: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .strokeBorder(searchFocused ? Theme.accent.opacity(0.5) : .clear, lineWidth: 1.5))
         .animation(Theme.Motion.hover, value: searchFocused)
+    }
+
+    /// 识别完（或失败、取消）的记录；还在识别的放在上面的「识别中」里。
+    private var finishedJobs: [Job] { library.visibleJobs.filter(\.isFinished) }
+
+    /// 识别队列：正在识别的在最上面，后面按加入的顺序排队。
+    private var queue: some View {
+        let active = library.activeJobs
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(active.count == 1 ? "识别中" : "识别中 · 还有 \(active.count) 场")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 4)
+            VStack(spacing: 2) {
+                ForEach(Array(active.enumerated()), id: \.element.id) { index, job in
+                    QueueRow(job: job, position: index + 1, selected: !ui.isSearching && ui.route == .job(job.id),
+                             open: { ui.go(.job(job.id), library: library) },
+                             cancel: { Task { await library.cancel(job) } })
+                        .contextMenu { menu(for: job) }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.hover.opacity(0.7)))
+        }
     }
 
     @ViewBuilder private func menu(for job: Job) -> some View {
@@ -148,10 +179,59 @@ private struct NavRow: View {
     }
 }
 
+/// 识别队列里的一场：正在识别的显示进度条，排队的显示第几个；悬停时可以移出队列。
+private struct QueueRow: View {
+    var job: Job
+    var position: Int
+    var selected: Bool
+    var open: () -> Void
+    var cancel: () -> Void
+    @State private var hovering = false
+
+    private var running: Bool { job.stage != .queued }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Artwork(url: job.video?.coverURL, seed: job.id, size: 32, corner: 6)
+                .opacity(running ? 1 : 0.75)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(job.video == nil ? "解析中…" : job.shortTitle)
+                    .font(.system(size: 12, weight: running ? .semibold : .regular)).lineLimit(1)
+                if running {
+                    ProgressView(value: job.progress).controlSize(.mini).tint(Theme.accent)
+                    Text(job.message.isEmpty ? "准备中…" : job.message)
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                } else {
+                    Text("排队中 · 第 \(position) 个").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if hovering {
+                Button(action: cancel) {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Theme.hover))
+                }
+                .buttonStyle(.plain)
+                .help(running ? "取消识别" : "移出队列")
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 6)
+        .background(RowBackground(selected: selected, hovering: hovering))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .onHover { h in withAnimation(Theme.Motion.hover) { hovering = h } }
+        .help(job.title)
+    }
+}
+
 private struct JobRow: View {
     var job: Job
     var selected: Bool
     var playing: Bool
+    /// 刚识别完、还没点开看过。
+    var isNew = false
     var action: () -> Void
     @State private var hovering = false
 
@@ -168,9 +248,16 @@ private struct JobRow: View {
                         }
                     }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(job.shortTitle)
-                        .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(job.shortTitle)
+                            .font(.system(size: 12.5, weight: selected || isNew ? .semibold : .regular))
+                            .lineLimit(1)
+                        if isNew {
+                            Text("新").font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                                .background(Capsule().fill(Theme.accent))
+                        }
+                    }
                     subtitle
                 }
                 Spacer(minLength: 0)

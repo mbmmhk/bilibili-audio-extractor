@@ -6,6 +6,8 @@
 //   … --size 1280x800   窗口大小            … --dark     深色模式
 //   … --page favorites|recent|recognize   … --search 词   … --lyrics   … --queue
 //   … --job id --fix n   只画「修正这首歌」面板（第 n 首，从 0 开始）
+//   … --link 链接   识别页输入框里填上链接（看「属于合集」卡片）      … --browse   浏览页（选了 3 场）
+//   … --browse-link 链接   用真实后端打开这个链接的浏览页
 //   … --update   显示「有新版本」卡片      … --update-progress 0.4   显示下载中
 import AppKit
 import SonglineAPI
@@ -28,8 +30,10 @@ func main() async throws {
     let page = option("--page")
     let fix = option("--fix").flatMap(Int.init)
     let search = option("--search")
+    let link = option("--link")
+    let browseLink = option("--browse-link")
     let updateProgress = option("--update-progress").flatMap(Double.init)
-    let flags = ["--dark", "--lyrics", "--queue", "--update"].filter(args.contains)
+    let flags = ["--dark", "--lyrics", "--queue", "--update", "--browse"].filter(args.contains)
     args.removeAll { flags.contains($0) }
     let dark = flags.contains("--dark")
     guard let out = args.first else {
@@ -64,7 +68,11 @@ func main() async throws {
             model.store.recordPlay(track)
         } }
     }
-    UIState.shared.present(page: page, search: search, lyrics: flags.contains("--lyrics"), queue: flags.contains("--queue"))
+    UIState.shared.present(page: page, search: search, lyrics: flags.contains("--lyrics"), queue: flags.contains("--queue"),
+                           link: link)
+    if flags.contains("--browse") || browseLink != nil {
+        await SnapshotScreens.browse(model: model, link: browseLink ?? "https://www.bilibili.com/video/BV1aa411c7m1")
+    }
     if flags.contains("--queue"), let player = model.player, let job = model.library?.jobs.first {
         player.addToQueue(Array(job.tracks.prefix(6)))
     }
