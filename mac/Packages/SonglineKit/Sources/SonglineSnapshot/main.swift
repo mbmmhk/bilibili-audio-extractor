@@ -46,9 +46,14 @@ func main() async throws {
     app.setActivationPolicy(.prohibited)
     app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
 
-    let model = SonglineAppModel(previewing: service)
+    // 看正式版的样子：侧边栏底部显示版本号和「检查更新」（不联网）。
+    let installed = InstalledApp(version: "0.1.0-dev.27", build: 27, bundleURL: URL(filePath: "/Applications/Songline.app"),
+                                 bundleID: "app.songline.mac")
+    let model = SonglineAppModel(previewing: service, updates: UpdateModel(installed: installed, enabled: true) {
+        throw CancellationError()
+    })
     if flags.contains("--update") || updateProgress != nil {
-        let info = UpdateInfo(version: "0.1.0-dev.25", build: 25, url: URL(string: "https://example.com/Songline.dmg")!,
+        let info = UpdateInfo(version: "0.1.0-dev.28", build: 28, url: URL(string: "https://example.com/Songline.dmg")!,
                               sha256: "", notes: "自动更新；修正「可能是放的歌」的提示")
         model.updates.preview(updateProgress.map { .downloading(info, $0) } ?? .available(info))
     }

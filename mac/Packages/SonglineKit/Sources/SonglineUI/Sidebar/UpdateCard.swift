@@ -80,3 +80,50 @@ private struct SmallPrimaryButtonStyle: ButtonStyle {
             .animation(Theme.Motion.hover, value: configuration.isPressed)
     }
 }
+
+/// 侧边栏最下面一行：当前版本，以及「检查更新」。朋友问「你装的是哪一版」时也看这里。
+struct VersionFooter: View {
+    var updates: UpdateModel
+    /// 检查完的结果（「已经是最新版」或出错原因）用底部提示告诉用户。
+    var report: (String) -> Void
+    @State private var hovering = false
+
+    private var checking: Bool { updates.state == .checking }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(updates.enabled ? "版本 \(updates.installed.version)" : "开发版")
+                .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+                .lineLimit(1)
+                .textSelection(.enabled)
+                .help(updates.enabled ? "构建号 \(updates.installed.build)" : "在 Xcode 里运行的开发版不检查更新")
+            Spacer(minLength: 4)
+            if updates.enabled {
+                Button {
+                    Task {
+                        let result = await updates.checkNow()
+                        // 有新版本时上面会出卡片，不用再提示。
+                        if updates.availableUpdate == nil, !result.isEmpty { report(result) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        if checking {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 10, weight: .semibold))
+                        }
+                        Text(checking ? "正在检查…" : "检查更新").font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(hovering ? Theme.accent : .secondary)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Capsule().fill(hovering ? Theme.accentFaint : .clear))
+                }
+                .buttonStyle(.plain)
+                .disabled(checking || updates.availableUpdate != nil)
+                .onHover { h in withAnimation(Theme.Motion.hover) { hovering = h } }
+                .help("看看有没有新版本（也可以用菜单「Songline → 检查更新…」）")
+            }
+        }
+        .frame(height: 36)
+    }
+}

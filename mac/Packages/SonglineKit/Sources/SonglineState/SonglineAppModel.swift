@@ -41,10 +41,11 @@ public final class SonglineAppModel {
 
     /// 预览、测试用：直接连到假数据，不启动后端，不接入媒体键，收藏只存在内存里。
     /// 传 `sessionFile` 可以测试「接着上次播」。
-    public init(previewing service: any SonglineService, sessionFile: URL? = nil) {
+    /// 传 `updates` 可以看正式版的样子（版本号、检查更新）。
+    public init(previewing service: any SonglineService, sessionFile: URL? = nil, updates: UpdateModel? = nil) {
         backend = BackendRuntime()
         store = LibraryStore(file: nil)
-        updates = UpdateModel(enabled: false)
+        self.updates = updates ?? UpdateModel(enabled: false)
         systemIntegration = false
         self.sessionFile = sessionFile
         connect(service)

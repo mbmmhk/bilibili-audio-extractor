@@ -54,11 +54,14 @@ struct SidebarView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.bottom, Theme.playerBarHeight + 24)
+                .padding(.bottom, 16)
                 .animation(Theme.Motion.standard, value: library.visibleJobs.map(\.id))
                 .animation(Theme.Motion.standard, value: library.activeJobs.map(\.id))
             }
             .scrollIndicators(.never)
+            Divider().opacity(0.5)
+            VersionFooter(updates: model.updates) { ui.show(toast: $0) }
+                .padding(.horizontal, 12)
         }
         .background(VisualEffect(material: .sidebar))
         .onChange(of: ui.focusSearchRequest) { searchFocused = true }
