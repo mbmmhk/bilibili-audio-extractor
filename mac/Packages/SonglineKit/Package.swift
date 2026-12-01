@@ -28,6 +28,9 @@ let package = Package(
             dependencies: ["SonglineState", "SonglineCore", "SonglineAPI", "SonglineBackend", "SonglinePlayer", "SonglineStore"]
         ),
 
+        // 开发工具：把界面画成 PNG（见 Sources/SonglineSnapshot/main.swift）。
+        .executableTarget(name: "SonglineSnapshot", dependencies: ["SonglineUI", "SonglineState", "SonglineAPI"]),
+
         .testTarget(name: "SonglineCoreTests", dependencies: ["SonglineCore"]),
         .testTarget(name: "SonglineAPITests", dependencies: ["SonglineAPI"]),
         .testTarget(name: "SonglineBackendTests", dependencies: ["SonglineBackend"]),

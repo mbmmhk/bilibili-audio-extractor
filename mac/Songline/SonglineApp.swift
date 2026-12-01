@@ -13,8 +13,15 @@ struct SonglineApp: App {
         Window("Songline", id: "main") {
             RootView(model: delegate.model)
         }
-        .defaultSize(width: 1180, height: 760)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1240, height: 800)
         .commands { SonglineCommands(model: delegate.model) }
+
+        // 菜单栏迷你播放器。
+        MenuBarExtra("Songline", systemImage: "waveform") {
+            MiniPlayer(model: delegate.model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -41,5 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         urls.forEach(model.open)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// 关掉窗口后继续播放（菜单栏里还能控制）；点 Dock 图标会重新打开窗口。
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

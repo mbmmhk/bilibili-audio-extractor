@@ -1,18 +1,44 @@
-# 给做 Mac App 界面的 AI 助手 / 开发者的说明
+# Mac App 开发说明（给开发者和 AI 助手）
 
-先读 [ARCHITECTURE.md](ARCHITECTURE.md) 了解整体设计。这份文件说明做**界面**时的边界和约定。
+先读 [ARCHITECTURE.md](ARCHITECTURE.md)（模块和系统设计）和 [DESIGN.md](DESIGN.md)（界面与交互设计）。
 
-## 分工
+## 分层
 
-- **界面**（SwiftUI 视图、布局、动画、视觉风格）→ 只改 `Packages/SonglineKit/Sources/SonglineUI/`，需要时可以改 `Songline/`（App 场景、菜单）和 `Songline/Assets.xcassets`。
-- **系统层**（`SonglineState`、`SonglineCore`、`SonglineAPI`、`SonglineBackend`、`SonglinePlayer`、`SonglineStore`）和 Python 后端 `backend/` 由另一边负责，**不要改**。界面需要新的数据或操作时，在交付说明里写清楚"需要什么"，不要自己在界面里绕过去实现（比如直接发网络请求、自己开 `AVPlayer`、自己启动进程）。
+- **系统层**：`SonglineCore`、`SonglineAPI`、`SonglineBackend`、`SonglinePlayer`、`SonglineStore`、`SonglineState`，以及 Python 后端 `backend/`。
+- **界面层**：`SonglineUI`，只放 SwiftUI 视图和纯界面状态（`UIState`：当前页面、歌词页和队列开没开、搜索词）。
+- 界面只读写下面列出的状态和操作，**不在视图里发网络请求、开 `AVPlayer`、启动进程**。需要新的数据或操作时，先在系统层加接口（配测试），再在界面里用，并更新这份文件。
 
-## 现有界面只是基线
+## 界面代码在哪
 
-`SonglineUI` 里现在的视图（侧边栏、歌单页、识别页、播放条、引导页）是为了让 App 先跑起来写的，可以整个重做。只需要保留这两个公开入口，因为 App 本体在用：
+```
+SonglineUI/
+  DesignSystem/   Theme（颜色、尺寸、动效）、Artwork（封面缓存、取色、模糊）、Controls（按钮样式、音柱、进度环…）、Formatting
+  Shell/          RootView、MainShell（侧边栏 + 内容 + 浮动播放条 + 歌词页 / 队列浮层、拖放）、UIState、Keyboard（按键和菜单命令）
+  Sidebar/        侧边栏
+  Playlist/       歌单页、整场时间轴
+  Library/        通用歌曲列表 TrackTable、搜索页、我喜欢的歌 / 最近播放
+  Player/         浮动播放条、进度条、播放队列
+  NowPlaying/     歌词页
+  Recognize/      识别新回放
+  Onboarding/     首次启动
+  MenuBar/        菜单栏迷你播放器
+```
 
-- `RootView(model: SonglineAppModel)`
-- `SonglineCommands(model: SonglineAppModel)`
+App 本体（`Songline/SonglineApp.swift`）用到的公开入口：`RootView(model:)`、`SonglineCommands(model:)`、`MiniPlayer(model:)`。
+
+## 看界面效果：截图工具
+
+不用开窗口也能把界面画成图片（用于检查改动、给 AI 助手看）：
+
+```bash
+cd mac/Packages/SonglineKit
+swift run SonglineSnapshot /tmp/a.png                               # 假数据
+swift run SonglineSnapshot /tmp/a.png http://127.0.0.1:8765 \
+  --job <任务 id> --play 2 --lyrics --dark                            # 真实数据、正在播第 3 首、歌词页、深色
+```
+
+其他选项：`--queue`、`--search 词`、`--page favorites|recent|recognize`、`--size 1280x800`。
+系统的实时模糊滤镜画不出来，所以需要模糊的背景都提前算好（见 `ArtworkStore.blurredImage`）。
 
 ## 界面可以用的状态和操作
 
@@ -62,24 +88,12 @@
 - `TimelineEntry`：`confidence`（0...1）、`sources`（`lyrics` / `shazam` / `spoken`）、`alternatives`（其他可能的歌名）。
 - 工具：`formatTime(_:)`、`BiliLink.extract(from:)`、`BiliLink.looksLikeVideo(_:)`。
 
-## 界面要做的（系统接口都已经有了）
-
-- **歌词页**：`library.lyrics(for:)` + `Lyrics.lines(for:)` + `index(at: player.time, in:)` 逐句高亮；点一句用 `player.seek(to: line.start)`。
-- **「只听歌」开关**：绑定 `player.mode`。
-- **播放队列面板**：用上面 `PlayerModel` 的队列接口。
-- **我喜欢的歌 / 最近播放**：侧边栏入口 + 列表页，用 `store` 和 `tracks(for:)`。
-- **拖链接进窗口**：`.onDrop` / `.dropDestination` 拿到文字或 URL 后调用 `model.open(link:)`。
-- **菜单栏迷你播放器**：用 `MenuBarExtra` 场景，数据全部来自 `PlayerModel`。
-
-- **搜索**：搜索框 + 结果页，用 `library.search(_:)`。
-
-切回 App 时会自动刷新记录（最多每 5 秒一次），在网页版或命令行里的改动也能看到。界面不用自己刷新。
-
 ## 约定
 
 - **视觉**：音乐播放器的常见布局（侧边栏、歌单页、底部播放条、歌词页）。视觉风格是我们自己的：主色用 `Theme.accent`（珊瑚粉），配色和通用组件集中在 `DesignSystem/`。不要照搬任何现有产品（包括网易云音乐）的品牌、图标、配色或素材。
 - **文案**：界面文字用简体中文。
-- **预览**：每个主要视图都要有 `#Preview`。用 `SonglineAppModel(previewing: MockSonglineService())` 或 `MockSonglineService.samples`，不依赖 Python 后端。需要更多假数据可以加在预览代码里；如果要改 `MockSonglineService` 本身，在说明里写出来。
+- **预览**：用 `SonglineAppModel(previewing: MockSonglineService())`，不依赖 Python 后端；改完用截图工具在浅色、深色两种模式下各看一遍。
+- **交互**：新功能要同时考虑鼠标悬停、右键菜单、键盘（见 DESIGN.md 第 7 节）和动效（`Theme.Motion`）。
 - **系统版本**：macOS 14 起，可以用 `@Observable`、`ContentUnavailableView`、`symbolEffect` 等。
 - **并发**：Swift 6 严格并发。视图里不要做耗时操作，有需要就调用上面这些模型的 `async` 方法。
 
@@ -90,6 +104,6 @@ swift test --package-path mac/Packages/SonglineKit
 xcodebuild -project mac/Songline.xcodeproj -scheme Songline -configuration Debug CODE_SIGNING_ALLOWED=NO build
 ```
 
-两条都通过才算完成。能运行 App 的话，在 Xcode 里点 Run 实际看一遍：引导页、识别一个视频、播放和切歌。
+两条都通过，并用截图工具看过改动的页面，才算完成。
 
 提交信息里不要写 AI 工具的署名（不加 `Co-Authored-By` 之类的行）。

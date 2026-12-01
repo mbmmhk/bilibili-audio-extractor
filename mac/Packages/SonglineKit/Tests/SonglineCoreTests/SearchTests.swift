@@ -39,3 +39,12 @@ let searchJobs: [Job] = [
     #expect(Search.run("未识别", in: searchJobs).tracks.isEmpty)
     #expect(Search.run("   ", in: searchJobs).isEmpty)
 }
+
+@Test func aVideoRecognisedTwiceOnlyCountsOnce() {
+    var again = searchJobs[1]
+    again.id = "old-again"
+    again.createdAt = 0
+    // 新的在前：searchJobs[1] 比 again 新。
+    let r = Search.run("汪苏泷", in: searchJobs + [again])
+    #expect(r.tracks.map(\.title) == ["小星星", "万有引力"])
+}

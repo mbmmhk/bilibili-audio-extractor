@@ -13,6 +13,10 @@ public final class PlayerModel {
     /// 在整场回放音频里的位置（秒）。
     public private(set) var time: Double = 0
     public var mode: PlaybackMode = .songsOnly
+    /// 音量，0...1。
+    public var volume: Float = 1 {
+        didSet { player.volume = min(max(volume, 0), 1) }
+    }
 
     public var current: Track? { queue.current }
     /// 当前这首已经播了多少秒（0...时长）。

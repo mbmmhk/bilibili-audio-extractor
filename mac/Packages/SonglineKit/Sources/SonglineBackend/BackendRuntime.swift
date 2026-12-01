@@ -18,7 +18,9 @@ public enum BackendState: Sendable, Equatable {
 public final class BackendRuntime {
     public private(set) var state: BackendState = .idle
     public let paths: BackendPaths
-    public let port: Int
+    /// 通常是 8765（浏览器书签「发送到 Songline」用的就是它）；被别的程序占了时会换一个空闲端口。
+    public private(set) var port: Int
+    public let preferredPort: Int
 
     public var baseURL: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
@@ -33,6 +35,7 @@ public final class BackendRuntime {
     public init(paths: BackendPaths = .standard(), port: Int = 8765) {
         self.paths = paths
         self.port = port
+        self.preferredPort = port
     }
 
     /// 准备好后端并启动。可以重复调用（比如出错后点「重试」）。
@@ -42,6 +45,7 @@ public final class BackendRuntime {
         state = .starting
 
         // 已经有一个 Songline 在跑（比如命令行版），直接用它。
+        port = preferredPort
         if await isHealthy() {
             logger.info("attaching to the backend already running on \(self.port)")
             state = .running(baseURL)
@@ -52,6 +56,11 @@ public final class BackendRuntime {
             try await installIfNeeded()
             try await downloadModelIfNeeded()
             state = .starting
+            if !Self.isPortFree(port), let free = Self.freePort() {
+                // 端口被别的程序占了（不是 Songline），换一个空闲的，别因此启动不了。
+                logger.warning("port \(self.port) is taken by another program, using \(free)")
+                port = free
+            }
             try launchServer()
             try await waitUntilHealthy(timeout: 90)
             restarts = 0
@@ -206,5 +215,50 @@ struct ModelProgress: Equatable {
         let gb = { (b: Int) in String(format: "%.2f", Double(b) / 1e9) }
         let size = total > 0 ? "\(gb(done)) / \(gb(total)) GB" : "\(gb(done)) GB"
         return "下载语音识别模型 \(size)（只需一次）"
+    }
+}
+
+// MARK: - 端口
+
+extension BackendRuntime {
+    /// 本机这个端口现在能不能用（试着绑定一下）。
+    nonisolated static func isPortFree(_ port: Int) -> Bool {
+        withSocket { fd in bind(fd, port: port) }
+    }
+
+    /// 让系统分配一个空闲端口。
+    nonisolated static func freePort() -> Int? {
+        var result: Int?
+        _ = withSocket { fd in
+            guard bind(fd, port: 0) else { return false }
+            var addr = sockaddr_in()
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let ok = withUnsafeMutablePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) == 0 }
+            }
+            if ok { result = Int(UInt16(bigEndian: addr.sin_port)) }
+            return ok
+        }
+        return result
+    }
+
+    private nonisolated static func withSocket(_ body: (Int32) -> Bool) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return body(fd)
+    }
+
+    private nonisolated static func bind(_ fd: Int32, port: Int) -> Bool {
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(UInt16(port).bigEndian)
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
     }
 }

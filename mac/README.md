@@ -1,6 +1,6 @@
 # Songline for Mac
 
-把 B 站直播回放当歌单来听的原生 Mac 播放器。设计和模块划分见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+把 B 站直播回放当歌单来听的原生 Mac 播放器。模块划分见 [ARCHITECTURE.md](ARCHITECTURE.md)，界面和交互见 [DESIGN.md](DESIGN.md)，开发约定（含截图工具）见 [AGENTS.md](AGENTS.md)。
 
 ## 开始开发
 

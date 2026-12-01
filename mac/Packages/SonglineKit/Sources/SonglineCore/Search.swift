@@ -23,7 +23,13 @@ public enum Search {
 
         var titleHits: [Track] = []
         var otherHits: [Track] = []
-        for job in jobs {
+        // 同一个视频识别过几次时只看最新那次，免得同一首歌出现好几遍。
+        var seenVideos: Set<String> = []
+        let latest = jobs.filter { job in
+            guard let v = job.video else { return true }
+            return seenVideos.insert("\(v.bvid)#\(v.page)").inserted
+        }
+        for job in latest {
             for (entry, track) in zip(job.timeline, job.tracks) where entry.song != nil {
                 let title = normalize(track.title)
                 let all = title + "|" + normalize(track.artist) + "|" + normalize(job.title)
@@ -31,7 +37,7 @@ public enum Search {
                 if terms.contains(where: { title.contains($0) }) { titleHits.append(track) } else { otherHits.append(track) }
             }
         }
-        let matchingJobs = jobs.filter { job in
+        let matchingJobs = latest.filter { job in
             let text = normalize(job.title) + "|" + normalize(job.video?.owner ?? "")
             return terms.allSatisfy { text.contains($0) }
         }

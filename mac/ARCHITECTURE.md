@@ -1,6 +1,6 @@
 # Songline for Mac：架构设计
 
-> 状态：第 1、2 步的系统接口和第 3 步的打包发布已实现（分支 `mac-app`），界面由 Codex 按 [AGENTS.md](AGENTS.md) 制作。还没做：Sparkle 自动更新、签名和公证。
+> 状态：第 1、2 步的系统接口、第 3 步的打包发布，以及完整的界面（见 [DESIGN.md](DESIGN.md)）都已实现（分支 `mac-app`）。还没做：Sparkle 自动更新、签名和公证。
 
 目标：做一个原生的 Mac 音乐播放器，把直播回放当歌单来听。
 双击打开，不需要终端；朋友们**用 Xcode 打开就能改代码、点 Run 运行**。
@@ -110,7 +110,7 @@ mac/
 
 依赖只能自上而下：`UI → State → Player / Store / API / Backend → Core`。
 
-**界面和系统的分界线就在 `SonglineUI` 和 `SonglineState` 之间。** `SonglineUI` 只放视图，读写 `SonglineState` 提供的状态和操作；其余模块是系统层。这样界面可以交给别人（或 AI 助手）整个重做，不会碰到业务逻辑。界面开发的约定见 [AGENTS.md](AGENTS.md)。
+**界面和系统的分界线就在 `SonglineUI` 和 `SonglineState` 之间。** `SonglineUI` 只放视图，读写 `SonglineState` 提供的状态和操作；其余模块是系统层。这样界面可以交给别人（或 AI 助手）整个重做，不会碰到业务逻辑。界面的设计见 [DESIGN.md](DESIGN.md)，开发约定见 [AGENTS.md](AGENTS.md)。
 
 | 模块 | 负责 | 关键类型 | 依赖 |
 |---|---|---|---|
