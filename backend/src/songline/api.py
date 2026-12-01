@@ -10,11 +10,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import bili
+from . import bili, browse
 from .cache import KVCache
 from .config import settings
 from .jobs import JobManager, JobStore
-from .models import Job, JobOptions, Segment, SongRef
+from .models import BiliSource, Job, JobOptions, LinkLookup, Segment, SongRef, SourcePage
 from .text import is_hallucination
 
 
@@ -152,5 +152,23 @@ def create_app() -> FastAPI:
         if not files:
             raise HTTPException(404, "音频尚未下载")
         return FileResponse(files[0], media_type="audio/mp4" if files[0].suffix in (".m4a", ".mp4") else None)
+
+    # --- 浏览 UP 主的合集 / 系列，挑回放批量识别 ---
+
+    @app.get("/api/bili/lookup", response_model=LinkLookup)
+    async def bili_lookup(url: str) -> LinkLookup:
+        """一个链接（视频、UP 主主页、合集、系列）属于谁、在哪个合集里，以及 UP 主有哪些合集和系列。"""
+        try:
+            return await browse.lookup(url)
+        except bili.BiliError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/bili/videos", response_model=SourcePage)
+    async def bili_videos(mid: int, source: BiliSource, page: int = 1) -> SourcePage:
+        """合集或系列里的一页视频，新的在前。"""
+        try:
+            return await browse.videos(mid, source, page)
+        except bili.BiliError as e:
+            raise HTTPException(400, str(e)) from e
 
     return app

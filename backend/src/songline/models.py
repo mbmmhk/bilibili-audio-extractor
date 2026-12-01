@@ -93,3 +93,57 @@ class Job(BaseModel):
     @property
     def finished(self) -> bool:
         return self.stage in (Stage.done, Stage.failed, Stage.cancelled)
+
+
+# --- Browsing an uploader's collections (合集) and series (系列) ---------------------------------------------------
+
+class BiliOwner(BaseModel):
+    """A Bilibili uploader (UP 主)."""
+
+    mid: int
+    name: str
+    face: str = ""
+
+
+SourceKind = Literal["season", "series"]
+
+
+class BiliSource(BaseModel):
+    """A collection (合集, "season") or series (系列) of an uploader's videos."""
+
+    kind: SourceKind
+    id: int
+    title: str
+    total: int
+    cover: str = ""
+    # Any video in a collection: its details carry the whole collection (the collection's own list API is
+    # behind Bilibili's risk control). Unused for series.
+    sample_bvid: str | None = None
+
+
+class RemoteVideo(BaseModel):
+    """A video on Bilibili, not (necessarily) recognized yet."""
+
+    bvid: str
+    title: str
+    pubdate: int  # unix seconds
+    duration: int  # seconds
+    cover: str = ""
+
+
+class LinkLookup(BaseModel):
+    """What a pasted link points at, for offering to browse the rest."""
+
+    owner: BiliOwner | None = None
+    video: RemoteVideo | None = None
+    # The collection the video is in, or the collection / series the link itself names.
+    source: BiliSource | None = None
+    # All of the owner's collections and series.
+    sources: list[BiliSource] = Field(default_factory=list)
+
+
+class SourcePage(BaseModel):
+    videos: list[RemoteVideo]
+    page: int
+    total: int
+    has_more: bool

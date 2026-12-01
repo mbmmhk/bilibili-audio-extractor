@@ -12,8 +12,14 @@ public final class LibraryModel {
     }
 
     public private(set) var jobs: [Job] = []
-    public var selection: Selection? = .recognize
+    public var selection: Selection? = .recognize {
+        didSet { if case let .job(id) = selection { unseenFinished.remove(id) } }
+    }
     public private(set) var loadError: String?
+    /// 这次打开 App 后识别完、还没点开看过的记录（侧边栏标「新」）。
+    public private(set) var unseenFinished: Set<String> = []
+    /// 有一场识别完了（成功的）。用来发系统通知。
+    @ObservationIgnored public var onJobFinished: ((Job) -> Void)?
 
     public let service: any SonglineService
     /// 正在跟踪实时进度的任务。
@@ -71,10 +77,29 @@ public final class LibraryModel {
 
     /// 识别一个新视频。`text` 可以是链接、BV 号或分享文字。
     public func recognize(_ text: String, shazam: Bool) async throws {
+        let job = try await enqueue(text, shazam: shazam)
+        selection = .job(job.id)
+    }
+
+    /// 加进识别队列，但不跳过去（批量识别用）。后端一次识别一场，按加入的顺序。
+    @discardableResult
+    public func enqueue(_ text: String, shazam: Bool) async throws -> Job {
         let job = try await service.createJob(url: BiliLink.extract(from: text), shazam: shazam)
         upsert(job)
-        selection = .job(job.id)
         watch(job)
+        return job
+    }
+
+    /// 还没识别完的（排队中、识别中），按排队顺序：先加入的在前。
+    public var activeJobs: [Job] {
+        jobs.filter { !$0.isFinished }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// 这个视频（第 1 P）最近的那条识别记录：正常的优先，都失败了才给失败的。
+    /// 刚加进队列、还没解析出视频信息的，按链接里的 BV 号对上。
+    public func latestJob(bvid: String, page: Int = 1) -> Job? {
+        let matching = jobs.filter { $0.isVideo(bvid: bvid, page: page) || ($0.video == nil && $0.url.contains(bvid)) }
+        return matching.first { !$0.isBroken } ?? matching.first
     }
 
     /// 打开一个 B 站视频：已经识别完的直接选中它，没有的才新建识别。
@@ -89,6 +114,16 @@ public final class LibraryModel {
         try await recognize(text, shazam: shazam)
         guard case let .job(id) = selection, let job = job(id) else { throw CancellationError() }
         return job
+    }
+
+    /// 一个链接（视频、UP 主主页、合集、系列）属于谁、在哪个合集里，以及 UP 主有哪些合集和系列。
+    public func lookup(_ link: String) async throws -> LinkLookup {
+        try await service.lookup(link: link)
+    }
+
+    /// 链接是不是 UP 主主页、合集或系列（不是单个视频）：这种只能浏览，不能直接识别。
+    public nonisolated static func isBrowseLink(_ text: String) -> Bool {
+        text.contains("space.bilibili.com/")
     }
 
     /// 跨所有歌单搜歌名、原唱、歌单标题、UP 主。空格分开的每个词都要匹配上。
@@ -141,8 +176,17 @@ public final class LibraryModel {
         }
     }
 
+    /// 收到一条记录的新状态（测试里用来模拟后端推送）。
+    func receive(_ job: Job) { upsert(job) }
+
     private func upsert(_ job: Job) {
         if let i = jobs.firstIndex(where: { $0.id == job.id }) {
+            if !jobs[i].isFinished, job.stage == .done {
+                if selection != .job(job.id) { unseenFinished.insert(job.id) }
+                jobs[i] = job
+                onJobFinished?(job)
+                return
+            }
             jobs[i] = job
         } else {
             jobs.insert(job, at: 0)

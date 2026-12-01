@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import Observation
+import SonglineCore
 import SonglineState
 
 /// 只和界面有关的状态：现在在哪一页、歌词页和队列开没开、搜索词。
@@ -14,6 +15,8 @@ public final class UIState {
         case favorites
         case recent
         case job(String)
+        /// 浏览 UP 主的合集 / 系列（`browse`）。
+        case browse
     }
 
     var route: Route = .recognize {
@@ -26,10 +29,15 @@ public final class UIState {
     func restoreRoute(library: LibraryModel) {
         guard !restored else { return }
         restored = true
+        guard route == .recognize else { return }  // 已经去了别的页面（比如打开了链接），不再跳回去
         guard let saved = UserDefaults.standard.string(forKey: Self.routeKey), let route = Route(storageKey: saved) else { return }
         if case let .job(id) = route, library.job(id) == nil { return }
         go(route, library: library)
     }
+    /// 要填进识别页输入框的链接（拖进来的 UP 主主页 / 合集 / 系列链接）。识别页取走后清空。
+    var pendingLink: String?
+    /// 正在浏览的 UP 主（route 是 .browse 时）。
+    var browse: BrowseModel?
     var searchText = ""
     var showNowPlaying = false
     var showQueue = false
@@ -56,8 +64,18 @@ public final class UIState {
         }
     }
 
+    /// 打开浏览页：链接指向的合集 / 系列，没有就是 UP 主的第一个。
+    func openBrowse(_ lookup: LinkLookup, library: LibraryModel) {
+        guard let browse = BrowseModel(lookup: lookup, library: library) else { return }
+        self.browse = browse
+        go(.browse, library: library)
+        Task { await browse.open() }
+    }
+
     /// 给截图工具（SonglineSnapshot）用：直接打开某个页面或面板。
-    public func present(page: String? = nil, search: String? = nil, lyrics: Bool = false, queue: Bool = false) {
+    public func present(page: String? = nil, search: String? = nil, lyrics: Bool = false, queue: Bool = false,
+                        link: String? = nil) {
+        pendingLink = link
         switch page {
         case "favorites": route = .favorites
         case "recent": route = .recent
@@ -86,6 +104,7 @@ extension UIState.Route {
         case .favorites: "favorites"
         case .recent: "recent"
         case let .job(id): "job:\(id)"
+        case .browse: "recognize"  // 浏览页要联网加载，重新打开 App 时回到识别页
         }
     }
 
@@ -102,6 +121,15 @@ extension UIState.Route {
 
 /// 给截图工具（SonglineSnapshot）用：单独画出某些弹出面板。
 public enum SnapshotScreens {
+    /// 打开浏览页（假数据里的 UP 主），并选上最近 3 场没识别的。
+    @MainActor
+    public static func browse(model: SonglineAppModel, link: String) async {
+        guard let library = model.library, let lookup = try? await library.lookup(link) else { return }
+        UIState.shared.openBrowse(lookup, library: library)
+        await UIState.shared.browse?.open()
+        UIState.shared.browse?.selectRecentUnrecognized(3)
+    }
+
     @MainActor
     public static func fixSong(model: SonglineAppModel, jobID: String, index: Int) -> AnyView? {
         guard let library = model.library, let player = model.player,

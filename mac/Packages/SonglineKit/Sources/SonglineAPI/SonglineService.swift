@@ -22,6 +22,10 @@ public protocol SonglineService: Sendable {
     func events(id: String) -> AsyncThrowingStream<Job, Error>
     /// 这场回放的音频地址（支持按范围读取，可以直接交给 AVPlayer）。
     func audioURL(id: String) -> URL
+    /// 一个链接（视频、UP 主主页、合集、系列）属于谁、在哪个合集里，以及 UP 主有哪些合集和系列。
+    func lookup(link: String) async throws -> LinkLookup
+    /// 合集或系列里的一页视频（从 1 开始），新的在前。
+    func videos(mid: Int, source: BiliSource, page: Int) async throws -> SourcePage
 }
 
 public enum SonglineAPIError: LocalizedError, Equatable {

@@ -53,6 +53,16 @@ public struct HTTPSonglineService: SonglineService {
         try await get("api/jobs/\(id)/transcript")
     }
 
+    public func lookup(link: String) async throws -> LinkLookup {
+        try await send("GET", "api/bili/lookup", query: [URLQueryItem(name: "url", value: link)])
+    }
+
+    public func videos(mid: Int, source: BiliSource, page: Int) async throws -> SourcePage {
+        try await send("POST", "api/bili/videos", query: [URLQueryItem(name: "mid", value: String(mid)),
+                                                           URLQueryItem(name: "page", value: String(page))],
+                       body: try SonglineJSON.encoder().encode(source))
+    }
+
     public func audioURL(id: String) -> URL {
         baseURL.appending(path: "api/jobs/\(id)/audio")
     }
@@ -92,12 +102,14 @@ public struct HTTPSonglineService: SonglineService {
         try await send("GET", path)
     }
 
-    private func send<T: Decodable>(_ method: String, _ path: String, body: Data? = nil) async throws -> T {
-        try SonglineJSON.decoder().decode(T.self, from: await data(method, path, body: body))
+    private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> T {
+        try SonglineJSON.decoder().decode(T.self, from: await data(method, path, query: query, body: body))
     }
 
-    private func data(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
-        var request = URLRequest(url: baseURL.appending(path: path))
+    private func data(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> Data {
+        var url = baseURL.appending(path: path)
+        if !query.isEmpty { url.append(queryItems: query) }
+        var request = URLRequest(url: url)
         request.httpMethod = method
         if let body {
             request.httpBody = body

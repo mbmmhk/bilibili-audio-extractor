@@ -68,12 +68,49 @@ public struct MockSonglineService: SonglineService {
         }
     }
 
+    public func lookup(link: String) async throws -> LinkLookup {
+        guard BiliLink.looksLikeVideo(link) || link.contains("space.bilibili.com") else {
+            throw SonglineAPIError.http(status: 400, detail: "没有在链接里找到 BV 号")
+        }
+        let series = Self.sampleSources[0]
+        let video = link.contains("space.bilibili.com") ? nil : Self.sampleVideos.first
+        return LinkLookup(owner: Self.sampleOwner, video: video, source: video == nil ? nil : series, sources: Self.sampleSources)
+    }
+
+    public func videos(mid: Int, source: BiliSource, page: Int) async throws -> SourcePage {
+        let size = 30
+        let all = source.id == Self.sampleSources[0].id ? Self.sampleVideos : Array(Self.sampleVideos.suffix(3))
+        let slice = Array(all.dropFirst((page - 1) * size).prefix(size))
+        return SourcePage(videos: slice, page: page, total: all.count, hasMore: page * size < all.count)
+    }
+
     public func audioURL(id: String) -> URL {
         URL(string: "http://127.0.0.1:8765/api/jobs/\(id)/audio")!
     }
 }
 
 extension MockSonglineService {
+    public static let sampleOwner = BiliOwner(mid: 1593110520, name: "示例主播")
+    public static let sampleSources = [
+        BiliSource(kind: .season, id: 7, title: "直播回放合集", total: 12, sampleBvid: "BV1s6sa6aExh"),
+        BiliSource(kind: .series, id: 8, title: "唱歌片段", total: 3),
+    ]
+    /// 2026 年 11 月到 10 月的回放，新的在前。BV1s6sa6aExh（11-19）识别完了，BV1CK1FzMEU8（11-24）正在识别。
+    public static let sampleVideos: [RemoteVideo] = {
+        let days: [(String, Int, Int, Int)] = [  // (bvid, 月, 日, 时长秒)
+            ("BV1aa411c7m1", 11, 28, 9660), ("BV1aa411c7m2", 11, 26, 7950), ("BV1CK1FzMEU8", 11, 24, 2740),
+            ("BV1s6sa6aExh", 11, 19, 4302), ("BV1aa411c7m3", 11, 17, 8300), ("BV1aa411c7m4", 11, 10, 7125),
+            ("BV1aa411c7m5", 11, 5, 6900), ("BV1aa411c7m6", 10, 30, 8820), ("BV1aa411c7m7", 10, 26, 7400),
+            ("BV1aa411c7m8", 10, 21, 9100), ("BV1aa411c7m9", 10, 15, 5600), ("BV1aa411c7ma", 10, 9, 8000),
+        ]
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return days.map { bvid, month, day, seconds in
+            let date = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 23))!
+            return RemoteVideo(bvid: bvid, title: "2026-\(month)-\(day) 直播回放", pubdate: Int(date.timeIntervalSince1970), duration: seconds)
+        }
+    }()
+
     public static let samples: [Job] = [
         Job(
             id: "demo-1119", url: "https://www.bilibili.com/video/BV1s6sa6aExh", stage: .done, progress: 1,

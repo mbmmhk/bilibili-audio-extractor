@@ -115,6 +115,8 @@ final class ChangingService: SonglineService, @unchecked Sendable {
     func transcript(id: String) async throws -> [Segment] { [] }
     func events(id: String) -> AsyncThrowingStream<Job, Error> { mock.events(id: id) }
     func audioURL(id: String) -> URL { mock.audioURL(id: id) }
+    func lookup(link: String) async throws -> LinkLookup { try await mock.lookup(link: link) }
+    func videos(mid: Int, source: BiliSource, page: Int) async throws -> SourcePage { try await mock.videos(mid: mid, source: source, page: page) }
 }
 
 @MainActor

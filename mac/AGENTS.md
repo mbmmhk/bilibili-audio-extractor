@@ -19,7 +19,8 @@ SonglineUI/
   Library/        通用歌曲列表 TrackTable、搜索页、我喜欢的歌 / 最近播放
   Player/         浮动播放条、进度条、播放队列
   NowPlaying/     歌词页
-  Recognize/      识别新回放
+  Recognize/      识别新回放（含「这场属于合集」卡片）
+  Browse/         浏览 UP 主的合集 / 系列，多选后批量识别
   Onboarding/     首次启动
   MenuBar/        菜单栏迷你播放器
 ```
@@ -37,7 +38,7 @@ swift run SonglineSnapshot /tmp/a.png http://127.0.0.1:8765 \
   --job <任务 id> --play 2 --lyrics --dark                            # 真实数据、正在播第 3 首、歌词页、深色
 ```
 
-其他选项：`--queue`、`--search 词`、`--page favorites|recent|recognize`、`--size 1280x800`。
+其他选项：`--queue`、`--search 词`、`--page favorites|recent|recognize`、`--size 1280x800`、`--link 链接`（识别页填好链接，看「属于合集」卡片）、`--browse`（浏览页）、`--browse-link 链接`（真实后端里打开这个链接的浏览页）、`--update`。
 系统的实时模糊滤镜画不出来，所以需要模糊的背景都提前算好（见 `ArtworkStore.blurredImage`）。
 
 ## 界面可以用的状态和操作
@@ -66,6 +67,17 @@ swift run SonglineSnapshot /tmp/a.png http://127.0.0.1:8765 \
 - `lyrics(for jobID:) async throws -> Lyrics`：这场回放的歌词（语音转写）。
 - `search(_ query:) -> SearchResults`：跨所有歌单搜歌名、原唱、歌单标题、UP 主，空格分开的每个词都要匹配。结果里 `tracks` 是歌（歌名匹配的排前面），`jobs` 是歌单。同步返回，可以边输入边搜。
 - `rerun(_:)`、`cancel(_:)`、`delete(_:)`、`refresh()`；`loadError`。
+- `enqueue(_ text:shazam:)`：加进识别队列但不跳过去（批量识别用）。`activeJobs`：排队中和识别中的，按排队顺序。`latestJob(bvid:)`：某个视频最近的识别记录。
+- `unseenFinished: Set<String>`：这次打开 App 后识别完、还没点开过的（侧边栏标「新」）。`onJobFinished`：有一场识别完时调用（系统通知用，App 已接好）。
+- `lookup(_ link:) async throws -> LinkLookup`：链接属于哪个 UP 主、在哪个合集里，以及 UP 主有哪些合集 / 系列。`LibraryModel.isBrowseLink(_:)`：是不是 UP 主主页 / 合集 / 系列链接。
+
+**`BrowseModel`**（浏览 UP 主的合集 / 系列，挑回放批量识别；`BrowseModel(lookup:library:)`）
+- 只用 B 站公开的合集和系列列表。UP 主的全部投稿列表有风控（-352），不读、也不要绕过。
+- `owner`、`sources`、`source`、`open(_ source:)`（换来源或重新加载）、`loadMore()`、`videos`、`total`、`hasMore`、`loading`、`error`。
+- `groups`（按月份分组，新的在前）、`status(of:)`（未识别 / 排队第几个 / 识别中进度 / 识别完几首 / 失败）、`onlyUnrecognized`。
+- 选择：`selection`、`toggle(_:extend:)`（extend = Shift 连选）、`toggleMonth(_:)`、`isMonthSelected(_:)`、`selectRecentUnrecognized(_:)`、`selectAll()`、`clearSelection()`。
+- 估算：`selectedVideos`、`selectedSeconds`、`estimatedMinutes`、`estimatedMegabytes`。`shazam`：批量时要不要做指纹核对（默认不做）。
+- `recognizeSelected() async -> Int`：把选中的加进识别队列（新的先识别），返回加了几场。
 
 **`PlayerModel`**（播放）
 - `current: Track?`、`isPlaying`、`elapsed`（当前这首播了几秒）、`time`（在整场回放里的位置，歌词高亮用它）。
