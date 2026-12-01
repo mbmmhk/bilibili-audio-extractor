@@ -12,6 +12,13 @@ struct PlaylistPage: View {
     var player: PlayerModel
     var ui: UIState
     @State private var deleting = false
+    /// 正在修正的那首（时间线里的位置）。
+    @State private var fixing: FixTarget?
+
+    private struct FixTarget: Identifiable {
+        var index: Int
+        var id: Int { index }
+    }
 
     private var tint: Color { ArtworkStore.shared.color(for: job.video?.coverURL) ?? Theme.accent }
 
@@ -26,7 +33,8 @@ struct PlaylistPage: View {
                         StreamTimeline(job: job, duration: Double(duration), player: player)
                     }
                     if !job.timeline.isEmpty {
-                        TrackTable(items: items, model: model, player: player, ui: ui)
+                        TrackTable(items: items, model: model, player: player, ui: ui,
+                                   onFix: job.isFinished ? { fixing = FixTarget(index: $0.track.index) } : nil)
                     } else if job.isFinished, job.stage == .done {
                         ContentUnavailableView("这场没有识别出歌", systemImage: "music.note",
                                                description: Text("可能是纯聊天或纯伴奏。可以打开「音频指纹交叉核对」再识别一次。"))
@@ -45,6 +53,11 @@ struct PlaylistPage: View {
                 .animation(.easeInOut(duration: 0.6), value: tint)
                 .ignoresSafeArea()
         }
+        .sheet(item: $fixing) { target in
+            if job.timeline.indices.contains(target.index) {
+                FixSongSheet(job: job, index: target.index, library: library, player: player, ui: ui)
+            }
+        }
         .confirmationDialog("删除「\(job.title)」？", isPresented: $deleting) {
             Button("删除", role: .destructive) {
                 ui.go(.recognize, library: library)
@@ -58,7 +71,7 @@ struct PlaylistPage: View {
     private var items: [TrackItem] {
         zip(job.tracks, job.timeline).map { track, entry in
             TrackItem(track: track, confidence: entry.confidence, alternatives: entry.alternatives,
-                      time: formatTime(entry.start))
+                      edited: entry.edited, time: formatTime(entry.start))
         }
     }
 

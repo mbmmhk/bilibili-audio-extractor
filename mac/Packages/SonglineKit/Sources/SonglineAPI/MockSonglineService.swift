@@ -31,6 +31,27 @@ public struct MockSonglineService: SonglineService {
 
     public func deleteJob(id: String) async throws {}
 
+    public func updateEntry(jobID: String, index: Int, title: String?, artist: String?, start: Double?, end: Double?) async throws -> Job {
+        var job = try await job(id: jobID)
+        guard job.timeline.indices.contains(index) else { throw SonglineAPIError.http(status: 404, detail: "这首歌不存在") }
+        var e = job.timeline[index]
+        if let title { e.song = SongRef(title: title, artist: artist ?? e.artist) }
+        if let start { e.start = start }
+        if let end { e.end = end }
+        e.edited = true
+        e.confidence = 1
+        job.timeline[index] = e
+        job.timeline.sort { $0.start < $1.start }
+        return job
+    }
+
+    public func deleteEntry(jobID: String, index: Int) async throws -> Job {
+        var job = try await job(id: jobID)
+        guard job.timeline.indices.contains(index) else { throw SonglineAPIError.http(status: 404, detail: "这首歌不存在") }
+        job.timeline.remove(at: index)
+        return job
+    }
+
     public func transcript(id: String) async throws -> [Segment] {
         [
             Segment(start: 60, end: 64, text: "今夜的风悄悄月悄悄"),

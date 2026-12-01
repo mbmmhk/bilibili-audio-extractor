@@ -10,6 +10,8 @@ struct TrackItem: Identifiable {
     /// 识别可信度（0...1）；来自收藏等没有这个信息时为 nil。
     var confidence: Double? = nil
     var alternatives: [SongRef] = []
+    /// 用户亲手校对过。
+    var edited = false
     /// 原识别记录被删掉、现在播不了。
     var unavailable = false
     /// 第三列显示的文字（出现于 / 收藏于 / 播放于）。生成这一行时就算好：
@@ -30,12 +32,15 @@ struct TrackTable: View {
     /// 第三列的标题和内容：歌单页是「出现于」，最近播放是「播放时间」等。
     var timeColumn = "出现于"
     var highlight = ""
+    /// 打开「修正这首歌」。只有歌单页（识别完的）提供。
+    var onFix: ((TrackItem) -> Void)? = nil
     @State private var selection: Int?
 
     private var playable: [Track] { items.filter { !$0.unavailable }.map(\.track) }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // 收藏、最近播放可能有几百首：滚动到哪里才画到哪里。
+        LazyVStack(spacing: 0) {
             header
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                 TrackRowView(
@@ -45,7 +50,8 @@ struct TrackTable: View {
                     // 点正在播放的那首：暂停 / 继续，而不是从头再播。
                     play: { player.current?.id == item.track.id ? player.togglePlay() : play(i) },
                     select: { selection = i },
-                    toggleFavorite: { toggleFavorite(item.track) }
+                    toggleFavorite: { toggleFavorite(item.track) },
+                    fix: onFix.map { fix in { fix(item) } }
                 )
                 .contextMenu { menu(for: item, at: i) }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -117,6 +123,10 @@ struct TrackTable: View {
             ui.show(toast: "已复制")
         }
         if let url = track.biliURL { Link("在 B 站打开到这一刻", destination: url) }
+        if let onFix {
+            Divider()
+            Button("修正歌名和时间…") { onFix(item) }
+        }
     }
 }
 
@@ -141,6 +151,8 @@ private struct TrackRowView: View {
     var play: () -> Void
     var select: () -> Void
     var toggleFavorite: () -> Void
+    /// 打开修正面板；nil 表示这里不能修正。
+    var fix: (() -> Void)?
     @State private var hovering = false
 
     private var track: Track { item.track }
@@ -156,9 +168,18 @@ private struct TrackRowView: View {
                             .font(.system(size: 13.5, weight: isCurrent ? .semibold : .medium))
                             .foregroundStyle(isCurrent ? Theme.accent : .primary)
                             .lineLimit(1)
-                        if let c = item.confidence, c < 0.6, track.title != "未识别" {
-                            Badge(text: "待确认", color: Theme.warning)
-                                .help(alternativesHelp)
+                        if item.edited {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 11)).foregroundStyle(.green.opacity(0.8))
+                                .help("已校对")
+                        } else if let c = item.confidence, c < 0.6, track.title != "未识别" {
+                            if let fix {
+                                Button(action: fix) { Badge(text: "待确认", color: Theme.warning) }
+                                    .buttonStyle(.plain)
+                                    .help(alternativesHelp + "\n点一下修正")
+                            } else {
+                                Badge(text: "待确认", color: Theme.warning).help(alternativesHelp)
+                            }
                         }
                     }
                     if !track.artist.isEmpty {

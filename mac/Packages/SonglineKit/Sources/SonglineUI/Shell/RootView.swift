@@ -82,7 +82,12 @@ struct MainShell: View {
         .ignoresSafeArea()
         // 「发送到 Songline」、拖进来的链接会改选中项：跟着跳到那张歌单。
         .onChange(of: library.selection) { _, selection in followSelection(selection) }
-        .onAppear { followSelection(library.selection) }
+        .onAppear {
+            followSelection(library.selection)
+            if !library.jobs.isEmpty { ui.restoreRoute(library: library) }
+        }
+        // 记录加载完后回到上次停留的页面。
+        .onChange(of: library.jobs.isEmpty) { _, empty in if !empty { ui.restoreRoute(library: library) } }
         .onChange(of: model.openError) { _, error in
             if let error { ui.show(toast: error) }
         }

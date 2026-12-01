@@ -1,3 +1,4 @@
+import AppKit
 import SonglineCore
 import SonglinePlayer
 import SonglineState
@@ -110,6 +111,9 @@ private struct LyricsColumn: View {
     var player: PlayerModel
     var failed: Bool
     var loading: Bool
+    /// 用户最近一次用滚轮翻歌词的时间。翻的时候不自动滚回来，停手 3 秒后再回到当前句。
+    @State private var userScrolledAt = Date.distantPast
+    @State private var settleTask: Task<Void, Never>?
 
     private var current: Int? { Lyrics(segments: []).index(at: player.time + 0.3, in: lines) }
 
@@ -146,9 +150,18 @@ private struct LyricsColumn: View {
                                              .init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
                 .onChange(of: current) { _, i in
-                    guard let i else { return }
+                    guard let i, Date().timeIntervalSince(userScrolledAt) > 3 else { return }
                     withAnimation(.spring(response: 0.6, dampingFraction: 0.9)) { proxy.scrollTo(i, anchor: .center) }
                 }
+                .background(ScrollWheelWatcher {
+                    userScrolledAt = Date()
+                    settleTask?.cancel()
+                    settleTask = Task {
+                        try? await Task.sleep(for: .seconds(3))
+                        guard !Task.isCancelled, let i = current else { return }
+                        withAnimation(.spring(response: 0.7, dampingFraction: 0.9)) { proxy.scrollTo(i, anchor: .center) }
+                    }
+                })
                 .onAppear { if let current { proxy.scrollTo(current, anchor: .center) } }
             }
         }
@@ -189,5 +202,45 @@ private struct LyricLine: View {
         .onTapGesture(perform: seek)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: state)
         .help("从这一句开始播放")
+    }
+}
+
+/// 窗口里有滚轮滚动时通知一下（歌词页用来暂停自动滚动）。只在这个视图存在时监听。
+private struct ScrollWheelWatcher: NSViewRepresentable {
+    var onScroll: () -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        context.coordinator.install()
+        return NSView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.onScroll = onScroll
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        coordinator.uninstall()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onScroll: onScroll) }
+
+    @MainActor
+    final class Coordinator {
+        var onScroll: () -> Void
+        private var monitor: Any?
+
+        init(onScroll: @escaping () -> Void) { self.onScroll = onScroll }
+
+        func install() {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated { self?.onScroll() }
+                return event
+            }
+        }
+
+        func uninstall() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }

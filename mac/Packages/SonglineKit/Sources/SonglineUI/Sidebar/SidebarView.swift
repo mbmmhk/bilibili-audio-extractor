@@ -33,12 +33,12 @@ struct SidebarView: View {
                         .padding(.top, 18)
                         .padding(.bottom, 4)
 
-                    if library.jobs.isEmpty {
+                    if library.visibleJobs.isEmpty {
                         Text("识别过的直播回放会出现在这里")
                             .font(.caption).foregroundStyle(.tertiary)
                             .padding(.horizontal, 10)
                     }
-                    ForEach(library.jobs) { job in
+                    ForEach(library.visibleJobs) { job in
                         JobRow(job: job, selected: !ui.isSearching && ui.route == .job(job.id),
                                playing: player.current?.jobID == job.id && player.isPlaying) {
                             ui.go(.job(job.id), library: library)
@@ -49,7 +49,7 @@ struct SidebarView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, Theme.playerBarHeight + 24)
-                .animation(Theme.Motion.standard, value: library.jobs.map(\.id))
+                .animation(Theme.Motion.standard, value: library.visibleJobs.map(\.id))
             }
             .scrollIndicators(.never)
         }

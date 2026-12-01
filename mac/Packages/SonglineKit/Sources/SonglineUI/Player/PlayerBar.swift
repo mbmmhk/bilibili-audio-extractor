@@ -67,15 +67,23 @@ struct PlayerBar: View {
 
     private var trailing: some View {
         HStack(spacing: 4) {
+            // 带字的开关：图标表达不清「跳过聊天」。
             Button {
                 withAnimation(Theme.Motion.standard) { player.mode = player.mode == .songsOnly ? .wholeStream : .songsOnly }
                 ui.show(toast: player.mode == .songsOnly ? "只听歌：一首唱完直接跳下一首" : "整场播放：歌与歌之间的聊天也播")
             } label: {
-                Image(systemName: player.mode == .songsOnly ? "forward.end.alt.fill" : "forward.end.alt")
-                    .font(.system(size: 13, weight: .semibold))
+                Text("只听歌")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(player.mode == .songsOnly ? Theme.accent : .secondary)
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background(Capsule().fill(player.mode == .songsOnly ? Theme.accentSoft : Color.primary.opacity(0.06)))
+                    .overlay(Capsule().strokeBorder(player.mode == .songsOnly ? Theme.accent.opacity(0.4) : .clear))
+                    .fixedSize()
             }
-            .buttonStyle(IconButtonStyle(active: player.mode == .songsOnly))
-            .help(player.mode == .songsOnly ? "只听歌：已打开（⇧⌘S）" : "只听歌：已关闭，聊天也会播（⇧⌘S）")
+            .buttonStyle(PressScale())
+            .padding(.trailing, 4)
+            .help(player.mode == .songsOnly ? "已打开：一首唱完直接跳下一首，跳过聊天（⇧⌘S）" : "已关闭：歌与歌之间的聊天也会播（⇧⌘S）")
 
             Button { ui.showNowPlaying.toggle() } label: {
                 Image(systemName: "quote.bubble").font(.system(size: 13, weight: .semibold))

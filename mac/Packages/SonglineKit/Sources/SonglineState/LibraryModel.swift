@@ -26,6 +26,36 @@ public final class LibraryModel {
 
     public func job(_ id: String) -> Job? { jobs.first { $0.id == id } }
 
+    /// 侧边栏显示的记录：同一个视频（同一 P）识别过好几次时只显示一条——
+    /// 优先最新的那条正常的（识别完或正在识别），都失败了才显示最新失败的那条。
+    public var visibleJobs: [Job] {
+        var chosen: [String: Job] = [:]
+        for job in jobs {
+            guard let v = job.video else { continue }
+            let key = "\(v.bvid)#\(v.page)"
+            if let current = chosen[key], !current.isBroken || job.isBroken { continue }
+            chosen[key] = job
+        }
+        return jobs.filter { job in
+            guard let v = job.video else { return true }
+            return chosen["\(v.bvid)#\(v.page)"]?.id == job.id
+        }
+    }
+
+    /// 人工修正一首歌（歌名、原唱、起止时间；传 nil 的不变）。
+    public func correct(_ job: Job, entryAt index: Int, title: String? = nil, artist: String? = nil,
+                        start: Double? = nil, end: Double? = nil) async throws {
+        let updated = try await service.updateEntry(jobID: job.id, index: index, title: title, artist: artist,
+                                                    start: start, end: end)
+        lyricsCache[job.id] = nil
+        upsert(updated)
+    }
+
+    /// 把一段从歌单里去掉（其实不是歌）。
+    public func removeEntry(_ job: Job, at index: Int) async throws {
+        upsert(try await service.deleteEntry(jobID: job.id, index: index))
+    }
+
     /// 重新读取所有记录（在网页版或命令行里新建、删除的也会出现）。
     public func refresh() async {
         do {

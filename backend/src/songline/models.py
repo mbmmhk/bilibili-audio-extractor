@@ -45,7 +45,7 @@ class SongRef(BaseModel):
     netease_id: int | None = None
 
 
-Source = Literal["lyrics", "shazam", "spoken"]
+Source = Literal["lyrics", "shazam", "spoken", "manual"]
 
 
 class TimelineEntry(BaseModel):
@@ -56,6 +56,7 @@ class TimelineEntry(BaseModel):
     sources: list[Source] = Field(default_factory=list)
     evidence: str = ""  # a transcript line that matched
     alternatives: list[SongRef] = Field(default_factory=list)
+    edited: bool = False  # the user corrected this entry by hand
 
 
 class Stage(str, Enum):

@@ -39,6 +39,16 @@ public struct HTTPSonglineService: SonglineService {
         _ = try await data("DELETE", "api/jobs/\(id)")
     }
 
+    public func updateEntry(jobID: String, index: Int, title: String?, artist: String?, start: Double?, end: Double?) async throws -> Job {
+        struct Body: Encodable { var title: String?; var artist: String?; var start: Double?; var end: Double? }
+        let body = try SonglineJSON.encoder().encode(Body(title: title, artist: artist, start: start, end: end))
+        return try await send("PATCH", "api/jobs/\(jobID)/timeline/\(index)", body: body)
+    }
+
+    public func deleteEntry(jobID: String, index: Int) async throws -> Job {
+        try await send("DELETE", "api/jobs/\(jobID)/timeline/\(index)")
+    }
+
     public func transcript(id: String) async throws -> [Segment] {
         try await get("api/jobs/\(id)/transcript")
     }

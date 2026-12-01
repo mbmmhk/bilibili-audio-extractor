@@ -19,21 +19,28 @@ public final class SonglineAppModel {
     public var openError: String?
 
     @ObservationIgnored private let systemIntegration: Bool
+    /// 上次播放的现场存在哪；nil = 不保存（预览、测试）。
+    @ObservationIgnored private let sessionFile: URL?
+    @ObservationIgnored private var sessionSaver: Task<Void, Never>?
     /// 后端还没就绪时收到的链接，就绪后再打开。
     @ObservationIgnored private var pendingLinks: [String] = []
     @ObservationIgnored private var lastRefresh = Date.distantPast
 
-    public init(backend: BackendRuntime = BackendRuntime(), store: LibraryStore = LibraryStore(file: LibraryStore.standardFile())) {
+    public init(backend: BackendRuntime = BackendRuntime(), store: LibraryStore = LibraryStore(file: LibraryStore.standardFile()),
+                sessionFile: URL? = PlaybackSession.standardFile()) {
         self.backend = backend
         self.store = store
         self.systemIntegration = true
+        self.sessionFile = sessionFile
     }
 
     /// 预览、测试用：直接连到假数据，不启动后端，不接入媒体键，收藏只存在内存里。
-    public init(previewing service: any SonglineService) {
+    /// 传 `sessionFile` 可以测试「接着上次播」。
+    public init(previewing service: any SonglineService, sessionFile: URL? = nil) {
         backend = BackendRuntime()
         store = LibraryStore(file: nil)
         systemIntegration = false
+        self.sessionFile = sessionFile
         connect(service)
     }
 
@@ -57,8 +64,34 @@ public final class SonglineAppModel {
 
     /// App 退出前调用。
     public func shutdown() {
+        saveSession()
         player?.pause()
         backend.stop()
+    }
+
+    // MARK: - 接着上次播
+
+    /// 把当前的播放现场写下来。播放时每隔几秒、换歌时、退出时都会调用。
+    public func saveSession() {
+        guard let player, player.current != nil else { return }
+        PlaybackSession(tracks: player.queue.items, position: player.queue.position, elapsed: player.elapsed,
+                        mode: player.mode, volume: player.volume).save(to: sessionFile)
+    }
+
+    /// 把上次的现场装回播放器（不自动播放）。原记录被删掉的歌会略过。
+    func restoreSession() {
+        guard let player, player.current == nil, let session = PlaybackSession.load(from: sessionFile) else { return }
+        player.mode = session.mode
+        player.volume = session.volume
+        var tracks: [Track] = []
+        var position: Int?
+        for (i, song) in session.queue.enumerated() {
+            guard let track = self.tracks(for: [song]).first else { continue }
+            if i == session.position { position = tracks.count }
+            tracks.append(track)
+        }
+        guard !tracks.isEmpty else { return }
+        player.prepare(tracks, startAt: position ?? 0, elapsed: position == nil ? 0 : session.elapsed)
     }
 
     // MARK: - 打开链接
@@ -115,15 +148,32 @@ public final class SonglineAppModel {
 
     // MARK: - 内部
 
+    /// 播放时每 5 秒记一次进度，App 意外退出也最多差几秒。
+    private func startSavingSession() {
+        guard sessionFile != nil, sessionSaver == nil else { return }
+        sessionSaver = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, self.player?.isPlaying == true else { continue }
+                self.saveSession()
+            }
+        }
+    }
+
     private func connect(_ service: any SonglineService) {
         let library = LibraryModel(service: service)
         self.library = library
         let player = PlayerModel(audioURL: { service.audioURL(id: $0) }, systemIntegration: systemIntegration)
         let store = self.store
-        player.onTrackStart = { store.recordPlay($0) }
+        player.onTrackStart = { [weak self] track in
+            store.recordPlay(track)
+            self?.saveSession()
+        }
         self.player = player
         Task {
             await library.refresh()
+            restoreSession()
+            startSavingSession()
             let links = pendingLinks
             pendingLinks = []
             links.forEach { open(link: $0) }

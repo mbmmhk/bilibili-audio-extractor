@@ -5,6 +5,7 @@
 //   … --job <任务 id>    选中某张歌单        … --play 2    从第 3 首开始播放（显示播放条）
 //   … --size 1280x800   窗口大小            … --dark     深色模式
 //   … --page favorites|recent|recognize   … --search 词   … --lyrics   … --queue
+//   … --job id --fix n   只画「修正这首歌」面板（第 n 首，从 0 开始）
 import AppKit
 import SonglineAPI
 import SonglineState
@@ -23,6 +24,7 @@ func main() async throws {
     let play = option("--play").flatMap(Int.init)
     let size = option("--size")?.split(separator: "x").compactMap { Double($0) } ?? [1280, 800]
     let page = option("--page")
+    let fix = option("--fix").flatMap(Int.init)
     let search = option("--search")
     let flags = ["--dark", "--lyrics", "--queue"].filter(args.contains)
     args.removeAll { flags.contains($0) }
@@ -63,7 +65,9 @@ func main() async throws {
     let window = SnapshotWindow(contentRect: frame, styleMask: [.titled, .fullSizeContentView, .resizable],
                                 backing: .buffered, defer: false)
     window.titlebarAppearsTransparent = true
-    let host = NSHostingView(rootView: RootView(model: model))
+    let root: AnyView = fix.flatMap { i in job.flatMap { SnapshotScreens.fixSong(model: model, jobID: $0, index: i) } }
+        ?? AnyView(RootView(model: model))
+    let host = NSHostingView(rootView: root)
     host.frame = NSRect(origin: .zero, size: frame.size)
     window.contentView = host
     window.setContentSize(frame.size)

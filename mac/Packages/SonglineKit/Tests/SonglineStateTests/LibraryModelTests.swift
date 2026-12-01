@@ -107,6 +107,10 @@ final class ChangingService: SonglineService, @unchecked Sendable {
     func createJob(url: String, shazam: Bool) async throws -> Job { try await mock.createJob(url: url, shazam: shazam) }
     func cancelJob(id: String) async throws -> Job { try await mock.cancelJob(id: id) }
     func deleteJob(id: String) async throws {}
+    func updateEntry(jobID: String, index: Int, title: String?, artist: String?, start: Double?, end: Double?) async throws -> Job {
+        try await mock.updateEntry(jobID: jobID, index: index, title: title, artist: artist, start: start, end: end)
+    }
+    func deleteEntry(jobID: String, index: Int) async throws -> Job { try await mock.deleteEntry(jobID: jobID, index: index) }
     func transcript(id: String) async throws -> [Segment] { [] }
     func events(id: String) -> AsyncThrowingStream<Job, Error> { mock.events(id: id) }
     func audioURL(id: String) -> URL { mock.audioURL(id: id) }
@@ -146,4 +150,59 @@ final class ChangingService: SonglineService, @unchecked Sendable {
     let library = LibraryModel(service: MockSonglineService())
     await library.refresh()
     #expect(library.search("孙燕姿").tracks.map(\.title) == ["遇见"])
+}
+
+
+// MARK: - 修正歌曲、重复记录、接着上次播
+
+@MainActor
+@Test func correctingASongUpdatesThePlaylist() async throws {
+    let library = LibraryModel(service: MockSonglineService())
+    await library.refresh()
+    let job = try #require(library.job("demo-1119"))
+    try await library.correct(job, entryAt: 3, title: "傻瓜", artist: "温岚")
+    let entry = try #require(library.job("demo-1119")?.timeline[3])
+    #expect(entry.title == "傻瓜" && entry.edited && !entry.needsReview)
+    try await library.removeEntry(job, at: 0)
+    #expect(library.job("demo-1119")?.timeline.first?.title == "遇见")
+}
+
+@MainActor
+@Test func sidebarShowsEachVideoOnce() async {
+    func job(_ id: String, _ bvid: String, _ stage: Stage, at t: Double) -> Job {
+        Job(id: id, url: "u", stage: stage, video: VideoInfo(bvid: bvid, title: id, owner: "o", duration: 10), createdAt: t)
+    }
+    let jobs = [
+        job("new-failed", "BV1", .failed, at: 5),   // 最新的失败了：显示旧的那条成功的
+        job("old-done", "BV1", .done, at: 4),
+        job("older-done", "BV1", .done, at: 3),
+        job("running", "BV2", .transcribing, at: 2),
+        job("only-failed", "BV3", .failed, at: 1),
+    ]
+    let library = LibraryModel(service: MockSonglineService(jobs: jobs))
+    await library.refresh()
+    #expect(library.visibleJobs.map(\.id) == ["old-done", "running", "only-failed"])
+}
+
+@MainActor
+@Test func playbackResumesWhereItLeftOff() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "songline-\(UUID().uuidString)/session.json")
+    let first = SonglineAppModel(previewing: MockSonglineService(), sessionFile: file)
+    await first.library?.refresh()
+    let job = try #require(first.library?.job("demo-1119"))
+    let player = try #require(first.player)
+    player.play(job.tracks, startAt: 1)
+    player.mode = .wholeStream
+    player.volume = 0.4
+    first.saveSession()
+
+    // 「重新打开 App」：同样的数据，新的模型。
+    let second = SonglineAppModel(previewing: MockSonglineService(), sessionFile: file)
+    await second.library?.refresh()
+    second.restoreSession()
+    let restored = try #require(second.player)
+    #expect(restored.current?.title == "遇见")
+    #expect(restored.queue.items.count == job.tracks.count)
+    #expect(restored.mode == .wholeStream && restored.volume == 0.4)
+    #expect(!restored.isPlaying)  // 不自动开始播放
 }

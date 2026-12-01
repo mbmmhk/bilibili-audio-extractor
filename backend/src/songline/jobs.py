@@ -125,6 +125,11 @@ class JobManager:
                 if not subs:
                     del self._subs[job_id]
 
+    def save_and_publish(self, job: Job) -> None:
+        """Persist a change made outside the pipeline (e.g. a hand correction) and push it to watchers."""
+        self.store.save(job)
+        self._publish(job)
+
     def _publish(self, job: Job) -> None:
         for q in list(self._subs.get(job.id, ())):
             q.put_nowait(job)

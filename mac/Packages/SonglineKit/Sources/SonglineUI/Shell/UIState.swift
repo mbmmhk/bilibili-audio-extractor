@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import Observation
 import SonglineState
@@ -15,7 +16,20 @@ public final class UIState {
         case job(String)
     }
 
-    var route: Route = .recognize
+    var route: Route = .recognize {
+        didSet { UserDefaults.standard.set(route.storageKey, forKey: Self.routeKey) }
+    }
+    private static let routeKey = "lastRoute"
+    @ObservationIgnored private var restored = false
+
+    /// 打开 App 时回到上次停留的页面（那张歌单还在的话）。只做一次。
+    func restoreRoute(library: LibraryModel) {
+        guard !restored else { return }
+        restored = true
+        guard let saved = UserDefaults.standard.string(forKey: Self.routeKey), let route = Route(storageKey: saved) else { return }
+        if case let .job(id) = route, library.job(id) == nil { return }
+        go(route, library: library)
+    }
     var searchText = ""
     var showNowPlaying = false
     var showQueue = false
@@ -62,5 +76,37 @@ public final class UIState {
             try? await Task.sleep(for: .seconds(2.4))
             if toast == shown { toast = nil }
         }
+    }
+}
+
+extension UIState.Route {
+    var storageKey: String {
+        switch self {
+        case .recognize: "recognize"
+        case .favorites: "favorites"
+        case .recent: "recent"
+        case let .job(id): "job:\(id)"
+        }
+    }
+
+    init?(storageKey: String) {
+        switch storageKey {
+        case "recognize": self = .recognize
+        case "favorites": self = .favorites
+        case "recent": self = .recent
+        case let key where key.hasPrefix("job:"): self = .job(String(key.dropFirst(4)))
+        default: return nil
+        }
+    }
+}
+
+/// 给截图工具（SonglineSnapshot）用：单独画出某些弹出面板。
+public enum SnapshotScreens {
+    @MainActor
+    public static func fixSong(model: SonglineAppModel, jobID: String, index: Int) -> AnyView? {
+        guard let library = model.library, let player = model.player,
+              let job = library.job(jobID), job.timeline.indices.contains(index) else { return nil }
+        return AnyView(FixSongSheet(job: job, index: index, library: library, player: player, ui: .shared)
+            .background(Theme.canvas))
     }
 }

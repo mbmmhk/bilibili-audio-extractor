@@ -11,6 +11,11 @@ public protocol SonglineService: Sendable {
     func createJob(url: String, shazam: Bool) async throws -> Job
     func cancelJob(id: String) async throws -> Job
     func deleteJob(id: String) async throws
+    /// 人工修正一首歌：改歌名、原唱、起止时间（传 nil 的保持不变）。只能改已经识别完的。
+    /// 返回修改后的整条记录（改了时间会按开始时间重新排序）。
+    func updateEntry(jobID: String, index: Int, title: String?, artist: String?, start: Double?, end: Double?) async throws -> Job
+    /// 把一段从歌单里去掉（比如其实不是歌）。返回修改后的整条记录。
+    func deleteEntry(jobID: String, index: Int) async throws -> Job
     /// 语音转写（歌词）。
     func transcript(id: String) async throws -> [Segment]
     /// 任务的实时进度：每次有变化就推送一次，任务结束后流也结束。

@@ -88,10 +88,12 @@ public struct TimelineEntry: Codable, Sendable, Hashable {
     public var sources: [String]
     public var evidence: String
     public var alternatives: [SongRef]
+    /// 用户亲手改过（歌名或时间）。改过的不再标「待确认」。
+    public var edited: Bool
 
     public init(
         start: Double, end: Double, song: SongRef?, confidence: Double = 1,
-        sources: [String] = ["lyrics"], evidence: String = "", alternatives: [SongRef] = []
+        sources: [String] = ["lyrics"], evidence: String = "", alternatives: [SongRef] = [], edited: Bool = false
     ) {
         self.start = start
         self.end = end
@@ -100,7 +102,28 @@ public struct TimelineEntry: Codable, Sendable, Hashable {
         self.sources = sources
         self.evidence = evidence
         self.alternatives = alternatives
+        self.edited = edited
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case start, end, song, confidence, sources, evidence, alternatives, edited
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        start = try c.decode(Double.self, forKey: .start)
+        end = try c.decode(Double.self, forKey: .end)
+        song = try c.decodeIfPresent(SongRef.self, forKey: .song)
+        confidence = try c.decode(Double.self, forKey: .confidence)
+        sources = try c.decodeIfPresent([String].self, forKey: .sources) ?? []
+        evidence = try c.decodeIfPresent(String.self, forKey: .evidence) ?? ""
+        alternatives = try c.decodeIfPresent([SongRef].self, forKey: .alternatives) ?? []
+        // 旧版后端没有这个字段。
+        edited = try c.decodeIfPresent(Bool.self, forKey: .edited) ?? false
+    }
+
+    /// 要不要提醒用户确认：把握不大、而且没有人工改过。
+    public var needsReview: Bool { !edited && song != nil && confidence < 0.6 }
 
     public var duration: Double { max(0, end - start) }
     public var title: String { song?.title ?? "未识别" }
@@ -154,6 +177,8 @@ public struct Job: Codable, Sendable, Hashable, Identifiable {
     }
 
     public var isFinished: Bool { stage.isFinished }
+    /// 失败或取消了（没有可用的歌单）。
+    public var isBroken: Bool { stage == .failed || stage == .cancelled }
     public var title: String { video?.title ?? "解析中…" }
     public var createdDate: Date { Date(timeIntervalSince1970: createdAt) }
 }

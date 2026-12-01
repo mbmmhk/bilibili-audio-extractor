@@ -53,6 +53,13 @@ public final class PlayerModel {
         if let track = queue.current { start(track) }
     }
 
+    /// 恢复上次的现场：装好队列，跳到第 `index` 首的第 `elapsed` 秒，但先不播放，等用户按播放。
+    public func prepare(_ tracks: [Track], startAt index: Int, elapsed: Double) {
+        queue = TrackQueue(items: tracks, position: index)
+        guard let track = queue.current else { return }
+        load(track, from: track.start + min(max(0, elapsed), track.duration), autoplay: false)
+    }
+
     public func togglePlay() {
         if isPlaying { pause() } else { resume() }
     }
@@ -137,13 +144,13 @@ public final class PlayerModel {
         onTrackStart?(track)
     }
 
-    private func load(_ track: Track, from position: Double) {
+    private func load(_ track: Track, from position: Double, autoplay: Bool = true) {
         if loadedJobID != track.jobID {
             player.replaceCurrentItem(with: AVPlayerItem(url: audioURL(track.jobID)))
             loadedJobID = track.jobID
         }
         seek(to: position)
-        resume()
+        if autoplay { resume() } else { pause() }
         nowPlaying?.trackChanged()
     }
 
