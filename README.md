@@ -100,6 +100,7 @@ uv run songline run BV1zgWq6eEQT --json > 歌单.json                  # 输出 
 | `SONGLINE_CHUNK_SECONDS` | `600` | 分段转写的长度，决定进度和结果多久刷新一次 |
 | `SONGLINE_BILI_SESSDATA` | — | 可选，B 站登录 cookie，用于需要登录才能看的视频 |
 | `SONGLINE_VOICE_CHECK` | `1` | 设成 `0` 就不做「可能是放的歌」的声音比对 |
+| `SONGLINE_YIELD` | `auto` | 识别时给你让路：`auto` 你在用电脑时降到后台优先级（不卡，但慢一些），离开 2 分钟后全速；`always` 一直在后台；`off` 一直全速 |
 
 ## 项目结构
 
@@ -112,6 +113,7 @@ backend/src/songline/
   matcher.py      核心：滑动窗口 → 打分 → 合并 → 投票选歌名 → 延伸边界 → 口播加分
   fingerprint.py  Shazam 核对，补上歌词漏掉的歌
   voice.py        声纹比对，标出不像主播本人唱的歌
+  priority.py     你在用电脑时把识别降到后台优先级，离开后全速
   pipeline.py     串起全流程，汇报进度
   jobs.py         SQLite 任务存储、单 worker 队列、实时事件推送
   api.py          FastAPI 接口 + SSE 推送（Mac App 用）

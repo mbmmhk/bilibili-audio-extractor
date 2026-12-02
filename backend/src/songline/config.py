@@ -21,6 +21,8 @@ class Settings:
     bili_sessdata: str | None = os.environ.get("SONGLINE_BILI_SESSDATA") or None
     # Compare each song's voice with the streamer's, to flag played recordings (see voice.py).
     voice_check: bool = os.environ.get("SONGLINE_VOICE_CHECK", "1") != "0"
+    # Give way to the user while they're at the computer: auto | always | off (see priority.py).
+    yield_mode: str = os.environ.get("SONGLINE_YIELD", "auto")
 
     @property
     def audio_dir(self) -> Path:
