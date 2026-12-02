@@ -17,6 +17,11 @@ struct SonglineApp: App {
         .defaultSize(width: 1240, height: 800)
         .commands { SonglineCommands(model: delegate.model) }
 
+        // 设置窗口（⌘,）。
+        Settings {
+            SettingsView(model: delegate.model)
+        }
+
         // 菜单栏迷你播放器。
         MenuBarExtra("Songline", systemImage: "waveform") {
             MiniPlayer(model: delegate.model)

@@ -68,6 +68,8 @@ public struct MockSonglineService: SonglineService {
         }
     }
 
+    public func setYieldMode(_ mode: YieldMode) async throws {}
+
     public func lookup(link: String) async throws -> LinkLookup {
         guard BiliLink.looksLikeVideo(link) || link.contains("space.bilibili.com") else {
             throw SonglineAPIError.http(status: 400, detail: "没有在链接里找到 BV 号")
@@ -128,7 +130,7 @@ extension MockSonglineService {
         ),
         Job(
             id: "demo-running", url: "https://www.bilibili.com/video/BV1CK1FzMEU8", stage: .transcribing,
-            progress: 0.42, message: "识别歌词 18:20 / 45:40",
+            progress: 0.42, message: "识别歌词 18:20 / 45:40", slowed: true,
             video: VideoInfo(bvid: "BV1CK1FzMEU8", title: "2026-11-24 直播回放", owner: "示例主播", duration: 2740),
             timeline: [
                 TimelineEntry(start: 30, end: 250, song: SongRef(title: "风月吻眉梢", artist: "礼越"), confidence: 0.8),

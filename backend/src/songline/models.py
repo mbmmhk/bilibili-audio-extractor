@@ -84,6 +84,8 @@ class Job(BaseModel):
     stage: Stage = Stage.queued
     progress: float = 0.0  # 0..1 within the whole job
     message: str = ""
+    # Transcribing at background priority because the user is at the computer (see priority.py): slower, on purpose.
+    slowed: bool = False
     error: str | None = None
     video: VideoInfo | None = None
     timeline: list[TimelineEntry] = Field(default_factory=list)

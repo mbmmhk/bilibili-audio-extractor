@@ -117,6 +117,22 @@ final class ChangingService: SonglineService, @unchecked Sendable {
     func audioURL(id: String) -> URL { mock.audioURL(id: id) }
     func lookup(link: String) async throws -> LinkLookup { try await mock.lookup(link: link) }
     func videos(mid: Int, source: BiliSource, page: Int) async throws -> SourcePage { try await mock.videos(mid: mid, source: source, page: page) }
+    private var modes: [YieldMode] = []
+    var yieldModes: [YieldMode] { lock.lock(); defer { lock.unlock() }; return modes }
+    private func record(_ mode: YieldMode) { lock.lock(); modes.append(mode); lock.unlock() }
+    func setYieldMode(_ mode: YieldMode) async throws { record(mode) }
+}
+
+@MainActor
+@Test func yieldModeIsRememberedAndSentToTheBackend() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "songline-test-\(UUID().uuidString)"))
+    let service = ChangingService()
+    let model = SonglineAppModel(previewing: service, defaults: defaults)
+    #expect(model.yieldMode == .auto)
+    model.yieldMode = .off
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(service.yieldModes == [.auto, .off])  // 连上时一次，改的时候一次
+    #expect(SonglineAppModel(previewing: MockSonglineService(), defaults: defaults).yieldMode == .off)
 }
 
 @MainActor

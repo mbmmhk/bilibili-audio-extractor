@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import time
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import bili, browse
+from . import bili, browse, priority
 from .cache import KVCache
 from .config import settings
 from .jobs import JobManager, JobStore
@@ -30,6 +31,14 @@ class EntryEdit(BaseModel):
     artist: str | None = None
     start: float | None = None
     end: float | None = None
+
+
+class Priority(BaseModel):
+    """识别时让不让路：auto = 用户在用电脑时降到后台优先级、离开后全速；always = 一直在后台；off = 一直全速。"""
+
+    mode: Literal["auto", "always", "off"]
+    # 现在是不是在后台优先级（还没开始检查时为 None）。
+    background: bool | None = None
 
 
 def create_app() -> FastAPI:
@@ -152,6 +161,16 @@ def create_app() -> FastAPI:
         if not files:
             raise HTTPException(404, "音频尚未下载")
         return FileResponse(files[0], media_type="audio/mp4" if files[0].suffix in (".m4a", ".mp4") else None)
+
+    @app.get("/api/priority", response_model=Priority)
+    async def get_priority() -> Priority:
+        return Priority(mode=priority.controller.mode, background=priority.controller.background)
+
+    @app.put("/api/priority", response_model=Priority)
+    async def set_priority(body: Priority) -> Priority:
+        """App 的设置里改了「识别时」就调用，马上生效（正在识别的也一样）。"""
+        priority.controller.set_mode(body.mode)
+        return await get_priority()
 
     # --- 浏览 UP 主的合集 / 系列，挑回放批量识别 ---
 
