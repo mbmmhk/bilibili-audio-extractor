@@ -204,6 +204,15 @@ private struct QueueRow: View {
                     ProgressView(value: job.progress).controlSize(.mini).tint(Theme.accent)
                     Text(job.message.isEmpty ? "准备中…" : job.message)
                         .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                    if job.isSlowed {
+                        SettingsLink {
+                            Label("你在用电脑，放慢中", systemImage: "tortoise").symbolRenderingMode(.monochrome)
+                                .font(.system(size: 10)).foregroundStyle(Theme.notice).lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .help("为了不让电脑卡，识别特意放慢了；离开电脑 2 分钟后全速。点这里可以在设置里改。")
+                        .transition(.opacity)
+                    }
                 } else {
                     Text("排队中 · 第 \(position) 个").font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
@@ -225,6 +234,7 @@ private struct QueueRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .onHover { h in withAnimation(Theme.Motion.hover) { hovering = h } }
+        .animation(Theme.Motion.standard, value: job.isSlowed)
         .help(job.title)
     }
 }

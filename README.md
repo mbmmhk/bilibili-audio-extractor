@@ -100,7 +100,7 @@ uv run songline run BV1zgWq6eEQT --json > 歌单.json                  # 输出 
 | `SONGLINE_CHUNK_SECONDS` | `600` | 分段转写的长度，决定进度和结果多久刷新一次 |
 | `SONGLINE_BILI_SESSDATA` | — | 可选，B 站登录 cookie，用于需要登录才能看的视频 |
 | `SONGLINE_VOICE_CHECK` | `1` | 设成 `0` 就不做「可能是放的歌」的声音比对 |
-| `SONGLINE_YIELD` | `auto` | 识别时给你让路：`auto` 你在用电脑时降到后台优先级（不卡，但慢一些），离开 2 分钟后全速；`always` 一直在后台；`off` 一直全速 |
+| `SONGLINE_YIELD` | `auto` | 后端启动时的默认值，App 里在「设置 → 识别时」改。识别时给你让路：`auto` 你在用电脑时降到后台优先级（不卡，但慢一些），离开 2 分钟后全速；`always` 一直在后台；`off` 一直全速 |
 
 ## 项目结构
 

@@ -28,3 +28,22 @@ def test_background_priority_can_be_entered_and_left():
     assert os.getpriority(os.PRIO_DARWIN_PROCESS, 0) != 0
     priority.set_background(False)
     assert os.getpriority(os.PRIO_DARWIN_PROCESS, 0) == 0
+
+
+def test_the_app_can_change_the_mode_while_running(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from songline import api
+    from songline.config import Settings
+
+    applied = []
+    y = priority.Yielder("auto", lambda: 1.0, applied.append)
+    y._thread = object()  # pretend `serve` started it, without a real thread
+    monkeypatch.setattr(priority, "controller", y)
+    monkeypatch.setattr(api, "settings", Settings(data_dir=tmp_path))
+    with TestClient(api.create_app()) as c:
+        assert c.get("/api/priority").json() == {"mode": "auto", "background": None}
+        assert c.put("/api/priority", json={"mode": "off"}).json() == {"mode": "off", "background": False}
+        assert c.put("/api/priority", json={"mode": "always"}).json() == {"mode": "always", "background": True}
+        assert c.put("/api/priority", json={"mode": "fast"}).status_code == 422
+    assert applied == [False, True]

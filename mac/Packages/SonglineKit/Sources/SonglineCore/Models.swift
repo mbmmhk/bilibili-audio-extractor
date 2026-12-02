@@ -163,6 +163,8 @@ public struct Job: Codable, Sendable, Hashable, Identifiable {
     /// 整个任务的进度，0...1。
     public var progress: Double
     public var message: String
+    /// 你在用电脑，后端特意放慢了识别（降到后台优先级，不让电脑卡）。只在识别歌词这一步有意义。
+    public var slowed: Bool
     public var error: String?
     public var video: VideoInfo?
     public var timeline: [TimelineEntry]
@@ -171,7 +173,7 @@ public struct Job: Codable, Sendable, Hashable, Identifiable {
 
     public init(
         id: String, url: String, options: JobOptions = .init(), stage: Stage, progress: Double = 0,
-        message: String = "", error: String? = nil, video: VideoInfo? = nil,
+        message: String = "", slowed: Bool = false, error: String? = nil, video: VideoInfo? = nil,
         timeline: [TimelineEntry] = [], createdAt: Double, updatedAt: Double? = nil
     ) {
         self.id = id
@@ -180,6 +182,7 @@ public struct Job: Codable, Sendable, Hashable, Identifiable {
         self.stage = stage
         self.progress = progress
         self.message = message
+        self.slowed = slowed
         self.error = error
         self.video = video
         self.timeline = timeline
@@ -187,6 +190,24 @@ public struct Job: Codable, Sendable, Hashable, Identifiable {
         self.updatedAt = updatedAt ?? createdAt
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        url = try c.decode(String.self, forKey: .url)
+        options = try c.decode(JobOptions.self, forKey: .options)
+        stage = try c.decode(Stage.self, forKey: .stage)
+        progress = try c.decode(Double.self, forKey: .progress)
+        message = try c.decode(String.self, forKey: .message)
+        slowed = try c.decodeIfPresent(Bool.self, forKey: .slowed) ?? false  // 旧后端没有这个字段
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        video = try c.decodeIfPresent(VideoInfo.self, forKey: .video)
+        timeline = try c.decode([TimelineEntry].self, forKey: .timeline)
+        createdAt = try c.decode(Double.self, forKey: .createdAt)
+        updatedAt = try c.decode(Double.self, forKey: .updatedAt)
+    }
+
+    /// 正在识别歌词，并且为了不让电脑卡特意放慢了。
+    public var isSlowed: Bool { slowed && stage == .transcribing }
     public var isFinished: Bool { stage.isFinished }
     /// 失败或取消了（没有可用的歌单）。
     public var isBroken: Bool { stage == .failed || stage == .cancelled }
@@ -207,4 +228,16 @@ public enum SonglineJSON {
         e.keyEncodingStrategy = .convertToSnakeCase
         return e
     }
+}
+
+/// 识别时让不让路（App 设置里的「识别时」）。存的值和后端 `/api/priority` 约定的一样。
+public enum YieldMode: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// 你在用电脑时放慢、不让电脑卡；离开电脑 2 分钟后全速。
+    case auto
+    /// 一直放慢，电脑一直不卡。
+    case always
+    /// 一直全速，识别最快，但电脑会卡。
+    case off
+
+    public var id: String { rawValue }
 }

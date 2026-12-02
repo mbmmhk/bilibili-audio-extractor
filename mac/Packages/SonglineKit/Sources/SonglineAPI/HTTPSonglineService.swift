@@ -63,6 +63,11 @@ public struct HTTPSonglineService: SonglineService {
                        body: try SonglineJSON.encoder().encode(source))
     }
 
+    public func setYieldMode(_ mode: YieldMode) async throws {
+        struct Body: Encodable { var mode: YieldMode }
+        _ = try await data("PUT", "api/priority", body: try SonglineJSON.encoder().encode(Body(mode: mode)))
+    }
+
     public func audioURL(id: String) -> URL {
         baseURL.appending(path: "api/jobs/\(id)/audio")
     }

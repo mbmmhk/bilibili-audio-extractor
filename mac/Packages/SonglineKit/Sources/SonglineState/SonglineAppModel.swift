@@ -20,6 +20,14 @@ public final class SonglineAppModel {
     public var openError: String?
     /// 自动更新。不依赖后端。
     public let updates: UpdateModel
+    /// 识别时让不让路（设置里的「识别时」）。记在 UserDefaults 里；后端就绪时和每次修改时告诉后端，马上生效。
+    public var yieldMode: YieldMode {
+        didSet {
+            guard yieldMode != oldValue else { return }
+            defaults?.set(yieldMode.rawValue, forKey: Self.yieldModeKey)
+            pushYieldMode()
+        }
+    }
 
     @ObservationIgnored private let systemIntegration: Bool
     /// 上次播放的现场存在哪；nil = 不保存（预览、测试）。
@@ -28,10 +36,17 @@ public final class SonglineAppModel {
     /// 后端还没就绪时收到的链接，就绪后再打开。
     @ObservationIgnored private var pendingLinks: [String] = []
     @ObservationIgnored private var lastRefresh = Date.distantPast
+    @ObservationIgnored private var service: (any SonglineService)?
+    /// 设置存在哪；nil = 不保存（预览、测试）。
+    @ObservationIgnored private let defaults: UserDefaults?
+    static let yieldModeKey = "yieldMode"
 
     /// `checkForUpdates`：正式打包的 App 传 true；Xcode 里跑的开发版传 false，免得一直提示更新。
     public init(backend: BackendRuntime = BackendRuntime(), store: LibraryStore = LibraryStore(file: LibraryStore.standardFile()),
-                sessionFile: URL? = PlaybackSession.standardFile(), checkForUpdates: Bool = false) {
+                sessionFile: URL? = PlaybackSession.standardFile(), checkForUpdates: Bool = false,
+                defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        self.yieldMode = Self.savedYieldMode(in: defaults)
         self.backend = backend
         self.store = store
         self.updates = UpdateModel(enabled: checkForUpdates)
@@ -42,7 +57,10 @@ public final class SonglineAppModel {
     /// 预览、测试用：直接连到假数据，不启动后端，不接入媒体键，收藏只存在内存里。
     /// 传 `sessionFile` 可以测试「接着上次播」。
     /// 传 `updates` 可以看正式版的样子（版本号、检查更新）。
-    public init(previewing service: any SonglineService, sessionFile: URL? = nil, updates: UpdateModel? = nil) {
+    public init(previewing service: any SonglineService, sessionFile: URL? = nil, updates: UpdateModel? = nil,
+                defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        yieldMode = Self.savedYieldMode(in: defaults)
         backend = BackendRuntime()
         store = LibraryStore(file: nil)
         self.updates = updates ?? UpdateModel(enabled: false)
@@ -157,6 +175,17 @@ public final class SonglineAppModel {
 
     // MARK: - 内部
 
+    static func savedYieldMode(in defaults: UserDefaults?) -> YieldMode {
+        defaults?.string(forKey: yieldModeKey).flatMap(YieldMode.init(rawValue:)) ?? .auto
+    }
+
+    /// 旧版后端没有这个接口，失败就算了：它本来就一直全速。
+    private func pushYieldMode() {
+        guard let service else { return }
+        let mode = yieldMode
+        Task { try? await service.setYieldMode(mode) }
+    }
+
     /// 播放时每 5 秒记一次进度，App 意外退出也最多差几秒。
     private func startSavingSession() {
         guard sessionFile != nil, sessionSaver == nil else { return }
@@ -170,6 +199,8 @@ public final class SonglineAppModel {
     }
 
     private func connect(_ service: any SonglineService) {
+        self.service = service
+        pushYieldMode()
         let library = LibraryModel(service: service)
         self.library = library
         let player = PlayerModel(audioURL: { service.audioURL(id: $0) }, systemIntegration: systemIntegration)

@@ -72,9 +72,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
 
     from . import priority
     from .api import create_app
-    from .config import settings
 
-    priority.start(settings.yield_mode)
+    priority.start()
     uvicorn.run(create_app(), host=host, port=port, log_level="warning")
 
 

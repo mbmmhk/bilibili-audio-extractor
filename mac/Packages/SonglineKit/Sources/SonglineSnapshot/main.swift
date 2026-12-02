@@ -9,6 +9,7 @@
 //   … --link 链接   识别页输入框里填上链接（看「属于合集」卡片）      … --browse   浏览页（选了 3 场）
 //   … --browse-link 链接   用真实后端打开这个链接的浏览页
 //   … --update   显示「有新版本」卡片      … --update-progress 0.4   显示下载中
+//   … --settings   只画设置窗口
 import AppKit
 import SonglineAPI
 import SonglineState
@@ -33,7 +34,7 @@ func main() async throws {
     let link = option("--link")
     let browseLink = option("--browse-link")
     let updateProgress = option("--update-progress").flatMap(Double.init)
-    let flags = ["--dark", "--lyrics", "--queue", "--update", "--browse"].filter(args.contains)
+    let flags = ["--dark", "--lyrics", "--queue", "--update", "--browse", "--settings"].filter(args.contains)
     args.removeAll { flags.contains($0) }
     let dark = flags.contains("--dark")
     guard let out = args.first else {
@@ -87,7 +88,8 @@ func main() async throws {
                                 backing: .buffered, defer: false)
     window.titlebarAppearsTransparent = true
     let root: AnyView = fix.flatMap { i in job.flatMap { SnapshotScreens.fixSong(model: model, jobID: $0, index: i) } }
-        ?? AnyView(RootView(model: model))
+        ?? (flags.contains("--settings") ? AnyView(SettingsView(model: model).background(Color(nsColor: .windowBackgroundColor)))
+            : AnyView(RootView(model: model)))
     let host = NSHostingView(rootView: root)
     host.frame = NSRect(origin: .zero, size: frame.size)
     window.contentView = host

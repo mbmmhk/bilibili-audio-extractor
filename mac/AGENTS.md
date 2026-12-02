@@ -22,10 +22,11 @@ SonglineUI/
   Recognize/      识别新回放（含「这场属于合集」卡片）
   Browse/         浏览 UP 主的合集 / 系列，多选后批量识别
   Onboarding/     首次启动
+  Settings/       设置窗口（⌘,）
   MenuBar/        菜单栏迷你播放器
 ```
 
-App 本体（`Songline/SonglineApp.swift`）用到的公开入口：`RootView(model:)`、`SonglineCommands(model:)`、`MiniPlayer(model:)`。
+App 本体（`Songline/SonglineApp.swift`）用到的公开入口：`RootView(model:)`、`SonglineCommands(model:)`、`MiniPlayer(model:)`、`SettingsView(model:)`。
 
 ## 看界面效果：截图工具
 
@@ -38,7 +39,7 @@ swift run SonglineSnapshot /tmp/a.png http://127.0.0.1:8765 \
   --job <任务 id> --play 2 --lyrics --dark                            # 真实数据、正在播第 3 首、歌词页、深色
 ```
 
-其他选项：`--queue`、`--search 词`、`--page favorites|recent|recognize`、`--size 1280x800`、`--link 链接`（识别页填好链接，看「属于合集」卡片）、`--browse`（浏览页）、`--browse-link 链接`（真实后端里打开这个链接的浏览页）、`--update`。
+其他选项：`--queue`、`--search 词`、`--page favorites|recent|recognize`、`--size 1280x800`、`--link 链接`（识别页填好链接，看「属于合集」卡片）、`--settings`（只画设置窗口）、`--browse`（浏览页）、`--browse-link 链接`（真实后端里打开这个链接的浏览页）、`--update`。
 系统的实时模糊滤镜画不出来，所以需要模糊的背景都提前算好（见 `ArtworkStore.blurredImage`）。
 
 ## 界面可以用的状态和操作
@@ -51,6 +52,7 @@ swift run SonglineSnapshot /tmp/a.png http://127.0.0.1:8765 \
 - `start()`：启动或重试后端。
 - `open(link:)`：打开拖进窗口或粘贴的 B 站链接 / BV 号 / 分享文字。识别过的直接选中那张歌单，没识别过的开始识别；后端还没就绪时会先记下，就绪后再打开。`open(_ url: URL)` 用于 `songline://` 链接，App 本体已经接好。
 - `openError: String?`：打开链接失败的说明，可以显示出来。
+- `yieldMode: YieldMode`：设置里的「识别时」。`.auto`（你在用电脑时放慢、离开 2 分钟后全速，默认）/ `.always`（一直放慢）/ `.off`（一直全速）。直接赋值即可：会记住，并马上告诉后端。
 - `tracks(for: [SavedSong]) -> [Track]`：把收藏或最近播放的歌变成能播的歌（原记录被删的会略过），再交给 `player.play(_:startAt:)`。
 
 **`BackendRuntime.state: BackendState`**
@@ -94,7 +96,7 @@ swift run SonglineSnapshot /tmp/a.png http://127.0.0.1:8765 \
 - `SavedSong`：`title`、`artist`、`albumTitle`、`coverURL`、`duration`、`date`（收藏或播放的时间）。
 
 **数据（`SonglineCore`）**
-- `Job`：一场回放 = 一张歌单。常用：`title`、`video?.owner`、`video?.coverURL`、`stage`、`progress`、`message`、`error`、`isFinished`、`tracks`、`timelineText`、`createdDate`。
+- `Job`：一场回放 = 一张歌单。常用：`title`、`video?.owner`、`video?.coverURL`、`stage`、`progress`、`message`、`error`、`isFinished`、`isSlowed`（正在识别歌词，并且因为你在用电脑特意放慢了）、`tracks`、`timelineText`、`createdDate`。
 - `Track`：一首歌。`title`、`artist`、`start`、`end`、`duration`、`albumTitle`、`coverURL`。
 - `Lyrics`：`lines`（整场的句子，按时间排好）、`lines(for: track)`（这首歌的句子）、`index(at: time, in: lines)`（`time` 时唱到第几句，没开始时为 nil）。每句是 `Segment`：`start`、`end`、`text`。
 - `TimelineEntry`：`confidence`（0...1）、`sources`（`lyrics` / `shazam` / `spoken`）、`alternatives`（其他可能的歌名）。

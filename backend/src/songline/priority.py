@@ -9,7 +9,8 @@ another GPU job running at the same time, that job took 18 s next to a normal-pr
 a background one (as if the backend weren't there). The `utility` QoS level gave no such room, so it's background
 or nothing.
 
-`SONGLINE_YIELD`: `auto` (default) as above, `always` stays in the background, `off` never does.
+Modes: `auto` (default) as above, `always` stays in the background, `off` never does. The starting mode comes from
+`SONGLINE_YIELD`; the Mac app sets the user's choice through `PUT /api/priority` (see `set_mode`).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
+MODES = ("auto", "always", "off")
 IDLE_AFTER = 120.0  # seconds without keyboard / mouse input before going full speed
 POLL = 5.0
 
@@ -57,12 +59,27 @@ class Yielder:
 
     def __init__(self, mode: str, idle: Callable[[], float | None], apply: Callable[[bool], None]):
         self.mode, self._idle, self._apply = mode, idle, apply
-        self.background: bool | None = None
+        self.background: bool | None = None  # None until the first check
         self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()  # the poll thread and the API both tick
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in MODES:
+            raise ValueError(f"unknown mode {mode!r}")
+        self.mode = mode
+        if self.running:
+            self.tick()
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None
 
     def tick(self) -> None:
-        want = wants_background(self.mode, self._idle())
-        if want != self.background:
+        with self._lock:
+            want = wants_background(self.mode, self._idle())
+            if want == self.background:
+                return
             self._apply(want)
             self.background = want
             log.info("priority: %s", "background (user is active)" if want else "full speed (user is away)")
@@ -76,15 +93,28 @@ class Yielder:
             if self._stop.wait(POLL):
                 return
 
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self.run, name="songline-priority", daemon=True)
+            self._thread.start()
+
     def stop(self) -> None:
         self._stop.set()
 
 
-def start(mode: str) -> Yielder | None:
-    """Start yielding in a daemon thread (macOS only). Returns None when there's nothing to do."""
-    if sys.platform != "darwin" or mode == "off":
-        return None
-    read = _idle_reader()
-    y = Yielder(mode, read or (lambda: None), set_background)
-    threading.Thread(target=y.run, name="songline-priority", daemon=True).start()
-    return y
+def _make() -> Yielder:
+    from .config import settings
+
+    mode = settings.yield_mode if settings.yield_mode in MODES else "auto"
+    read = _idle_reader() if sys.platform == "darwin" else None
+    return Yielder(mode, read or (lambda: None), set_background)
+
+
+# The one for this process. `songline serve` starts it; until then it only remembers the mode.
+controller = _make()
+
+
+def start() -> None:
+    """Start yielding in a daemon thread (macOS only: elsewhere there's no background priority to use)."""
+    if sys.platform == "darwin":
+        controller.start()

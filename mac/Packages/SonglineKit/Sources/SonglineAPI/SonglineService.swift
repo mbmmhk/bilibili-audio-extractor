@@ -26,6 +26,8 @@ public protocol SonglineService: Sendable {
     func lookup(link: String) async throws -> LinkLookup
     /// 合集或系列里的一页视频（从 1 开始），新的在前。
     func videos(mid: Int, source: BiliSource, page: Int) async throws -> SourcePage
+    /// 识别时让不让路，马上生效（正在识别的也一样）。
+    func setYieldMode(_ mode: YieldMode) async throws
 }
 
 public enum SonglineAPIError: LocalizedError, Equatable {

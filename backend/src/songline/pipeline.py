@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-from . import bili, model, voice
+from . import bili, model, priority, voice
 from .audio import SAMPLE_RATE, load_pcm
 from .cache import KVCache
 from .config import settings
@@ -49,6 +49,7 @@ async def run(job: Job, ctx: Context) -> Job:
             raise JobCancelled()
         lo, hi = _SPAN.get(stage, (job.progress, job.progress))
         job.stage = stage
+        job.slowed = stage == Stage.transcribing and priority.controller.background is True
         job.progress = round(lo + (hi - lo) * frac, 4)
         if message is not None:
             job.message = message
@@ -153,6 +154,7 @@ async def run(job: Job, ctx: Context) -> Job:
     note = ""
     if job.options.shazam and skipped:
         note = "（音频指纹服务限流，部分核对已跳过）"
+    job.slowed = False
     job.stage, job.progress, job.message = Stage.done, 1.0, f"完成：识别出 {len(job.timeline)} 首{note}"
     await ctx.update(job)
     return job
