@@ -105,3 +105,20 @@ private func browsing() async throws -> (BrowseModel, LibraryModel) {
     job.timeline = []
     #expect(FinishNotifier.content(for: job, remaining: 0).body == "没有识别出歌。队列里的回放都识别完了。")
 }
+
+@MainActor @Test func statusesMatchTheLibraryAndNumberTheQueue() async throws {
+    let (browse, library) = try await browsing()
+    browse.selectRecentUnrecognized(3)
+    await browse.recognizeSelected()
+    // 一次算完的状态和逐个查记录的结果一致。
+    for video in browse.videos {
+        let job = library.latestJob(bvid: video.bvid)
+        #expect((browse.statuses[video.bvid] == nil) == (job == nil))
+    }
+    let positions = browse.videos.compactMap { video -> Int? in
+        if case let .queued(position) = browse.status(of: video) { position } else { nil }
+    }
+    #expect(positions.sorted() == Array(2...4))  // 第 1 个是原来就在识别的那场
+    #expect(BrowseModel.bvid(in: "https://www.bilibili.com/video/BV1aa411c7m1?p=1") == "BV1aa411c7m1")
+    #expect(BrowseModel.bvid(in: "https://b23.tv/abc") == nil)
+}

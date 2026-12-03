@@ -99,26 +99,58 @@ public final class BrowseModel {
     // MARK: - 状态和分组
 
     public func status(of video: RemoteVideo) -> Status {
-        guard let job = library.latestJob(bvid: video.bvid) else { return .notRecognized }
-        switch job.stage {
-        case .done: return .done(songs: job.timeline.count, jobID: job.id)
-        case .failed, .cancelled: return .failed
-        case .queued:
-            let position = (library.activeJobs.firstIndex { $0.id == job.id } ?? 0) + 1
-            return .queued(position: position)
-        default: return .running(progress: job.progress)
+        statuses[video.bvid] ?? .notRecognized
+    }
+
+    /// 已加载的每场回放的状态（按 BV 号），一次把识别记录过一遍算完。
+    /// 列表里每行、每个月份头都要查状态，一个个查（每次都扫一遍全部记录、再排一次队）在排队很多时会让滚动卡顿。
+    public var statuses: [String: Status] {
+        let wanted = Set(videos.map(\.bvid))
+        // 和 LibraryModel.latestJob 一样：正常的优先，都失败了才给失败的；刚加进队列、还没解析出视频信息的按链接里的 BV 号对上。
+        var latest: [String: Job] = [:]
+        for job in library.jobs {
+            let key = job.video.map { $0.page == 1 ? $0.bvid : nil } ?? Self.bvid(in: job.url)
+            guard let key, wanted.contains(key) else { continue }
+            if let existing = latest[key], !existing.isBroken || job.isBroken { continue }
+            latest[key] = job
         }
+        var positions: [String: Int] = [:]
+        for (i, job) in library.activeJobs.enumerated() { positions[job.id] = i + 1 }
+
+        return latest.mapValues { job in
+            switch job.stage {
+            case .done: .done(songs: job.timeline.count, jobID: job.id)
+            case .failed, .cancelled: .failed
+            case .queued: .queued(position: positions[job.id] ?? 1)
+            default: .running(progress: job.progress)
+            }
+        }
+    }
+
+    /// 链接里的 BV 号（「BV」加 10 位字母数字）。
+    static func bvid(in url: String) -> String? {
+        guard let range = url.range(of: #"BV[0-9A-Za-z]{10}"#, options: .regularExpression) else { return nil }
+        return String(url[range])
     }
 
     /// 列表里显示的视频（「只看未识别」时去掉识别过的）。
     public var shownVideos: [RemoteVideo] {
-        onlyUnrecognized ? videos.filter { status(of: $0).selectable } : videos
+        shownVideos(statuses)
+    }
+
+    private func shownVideos(_ statuses: [String: Status]) -> [RemoteVideo] {
+        onlyUnrecognized ? videos.filter { (statuses[$0.bvid] ?? .notRecognized).selectable } : videos
     }
 
     /// 按月分组，新的在前。
     public var groups: [MonthGroup] {
+        groups(statuses)
+    }
+
+    /// 同上，状态由调用方一次算好传进来（界面一次刷新里要用好几次）。
+    public func groups(_ statuses: [String: Status]) -> [MonthGroup] {
         var groups: [MonthGroup] = []
-        for video in shownVideos {
+        for video in shownVideos(statuses) {
             let parts = Calendar.current.dateComponents([.year, .month], from: video.date)
             let id = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
             if groups.last?.id == id {
@@ -132,18 +164,20 @@ public final class BrowseModel {
 
     /// 已经识别过几场（在已加载的里面）。
     public var recognizedCount: Int {
-        videos.filter { if case .done = status(of: $0) { true } else { false } }.count
+        statuses.values.count { if case .done = $0 { true } else { false } }
     }
 
     // MARK: - 选择
 
     /// 点勾选框。`extend`（按住 Shift）：从上次点的那个连选到这个。
     public func toggle(_ video: RemoteVideo, extend: Bool = false) {
-        guard status(of: video).selectable else { return }
-        let shown = shownVideos
+        let statuses = statuses
+        func selectable(_ v: RemoteVideo) -> Bool { (statuses[v.bvid] ?? .notRecognized).selectable }
+        guard selectable(video) else { return }
+        let shown = shownVideos(statuses)
         if extend, let anchor, let from = shown.firstIndex(where: { $0.bvid == anchor }),
            let to = shown.firstIndex(where: { $0.bvid == video.bvid }) {
-            let range = shown[min(from, to)...max(from, to)].filter { status(of: $0).selectable }
+            let range = shown[min(from, to)...max(from, to)].filter(selectable)
             let select = selection.contains(anchor)
             for v in range { if select { selection.insert(v.bvid) } else { selection.remove(v.bvid) } }
         } else if selection.contains(video.bvid) {
@@ -156,24 +190,31 @@ public final class BrowseModel {
 
     /// 这个月能选的是不是都选了。
     public func isMonthSelected(_ group: MonthGroup) -> Bool {
-        let selectable = group.videos.filter { status(of: $0).selectable }
+        isMonthSelected(group, statuses)
+    }
+
+    public func isMonthSelected(_ group: MonthGroup, _ statuses: [String: Status]) -> Bool {
+        let selectable = group.videos.filter { (statuses[$0.bvid] ?? .notRecognized).selectable }
         return !selectable.isEmpty && selectable.allSatisfy { selection.contains($0.bvid) }
     }
 
     /// 整月选上 / 取消。
     public func toggleMonth(_ group: MonthGroup) {
-        let ids = group.videos.filter { status(of: $0).selectable }.map(\.bvid)
-        if isMonthSelected(group) { selection.subtract(ids) } else { selection.formUnion(ids) }
+        let statuses = statuses
+        let ids = group.videos.filter { (statuses[$0.bvid] ?? .notRecognized).selectable }.map(\.bvid)
+        if isMonthSelected(group, statuses) { selection.subtract(ids) } else { selection.formUnion(ids) }
     }
 
     /// 选最近 n 场没识别过的。
     public func selectRecentUnrecognized(_ n: Int = 5) {
-        selection = Set(videos.filter { status(of: $0).selectable }.prefix(n).map(\.bvid))
+        let statuses = statuses
+        selection = Set(videos.filter { (statuses[$0.bvid] ?? .notRecognized).selectable }.prefix(n).map(\.bvid))
     }
 
     /// ⌘A：列表里能选的全选。
     public func selectAll() {
-        selection = Set(shownVideos.filter { status(of: $0).selectable }.map(\.bvid))
+        let statuses = statuses
+        selection = Set(shownVideos(statuses).filter { (statuses[$0.bvid] ?? .notRecognized).selectable }.map(\.bvid))
     }
 
     public func clearSelection() {
@@ -185,7 +226,9 @@ public final class BrowseModel {
 
     /// 选中的视频，按列表顺序（新的在前）。已经开始识别的不算。
     public var selectedVideos: [RemoteVideo] {
-        videos.filter { selection.contains($0.bvid) && status(of: $0).selectable }
+        guard !selection.isEmpty else { return [] }
+        let statuses = statuses
+        return videos.filter { selection.contains($0.bvid) && (statuses[$0.bvid] ?? .notRecognized).selectable }
     }
 
     public var selectedSeconds: Int { selectedVideos.reduce(0) { $0 + $1.duration } }
