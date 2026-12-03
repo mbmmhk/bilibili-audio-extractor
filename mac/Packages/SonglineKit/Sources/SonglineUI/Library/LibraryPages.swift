@@ -80,16 +80,11 @@ struct SavedSongsPage: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .bottom, spacing: 22) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(LinearGradient(colors: kind == .favorites
-                                                 ? [Theme.accent, Theme.accent.mixed(with: .purple, amount: 0.4)]
-                                                 : [Color.teal, Color.blue.mixed(with: .teal, amount: 0.4)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                        Image(systemName: kind == .favorites ? "heart.fill" : "clock.fill")
-                            .font(.system(size: 54, weight: .semibold)).foregroundStyle(.white)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.07))
+                        Image(systemName: kind == .favorites ? "heart" : "clock")
+                            .font(.system(size: 50, weight: .regular)).foregroundStyle(.secondary)
                     }
                     .frame(width: 150, height: 150)
-                    .shadow(color: (kind == .favorites ? Theme.accent : .teal).opacity(0.35), radius: 18, y: 8)
                     VStack(alignment: .leading, spacing: 10) {
                         Text(kind == .favorites ? "我喜欢的歌" : "最近播放").font(.system(size: 28, weight: .bold))
                         Text(kind == .favorites ? "来自所有直播回放 · \(saved.count) 首" : "最近播放的 \(saved.count) 首")

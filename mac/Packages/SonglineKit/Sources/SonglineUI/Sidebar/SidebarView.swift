@@ -13,6 +13,9 @@ struct SidebarView: View {
     @State private var deleting: Job?
 
     var body: some View {
+        // 排队很多时进度每变一次侧边栏都要重算：队列只算一次，列表用懒加载只画看得见的行。
+        let active = library.activeJobs
+        let finished = finishedJobs
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 46)  // 红绿灯按钮的位置
             searchField.padding(.horizontal, 12).padding(.bottom, 14)
@@ -21,15 +24,15 @@ struct SidebarView: View {
                 .animation(Theme.Motion.standard, value: model.updates.availableUpdate)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     NavRow(title: "识别新回放", systemImage: "plus.circle.fill", selected: !ui.isSearching && ui.route == .recognize,
-                           tint: Theme.accent) { ui.go(.recognize, library: library) }
+) { ui.go(.recognize, library: library) }
                     NavRow(title: "我喜欢的歌", systemImage: "heart.fill", count: model.store.favorites.count,
                            selected: !ui.isSearching && ui.route == .favorites) { ui.go(.favorites, library: library) }
                     NavRow(title: "最近播放", systemImage: "clock.fill",
                            selected: !ui.isSearching && ui.route == .recent) { ui.go(.recent, library: library) }
 
-                    if !library.activeJobs.isEmpty { queue }
+                    if !active.isEmpty { queue(active) }
 
                     Text("直播回放")
                         .font(.system(size: 11, weight: .semibold))
@@ -38,12 +41,12 @@ struct SidebarView: View {
                         .padding(.top, 18)
                         .padding(.bottom, 4)
 
-                    if finishedJobs.isEmpty {
+                    if finished.isEmpty {
                         Text("识别过的直播回放会出现在这里")
                             .font(.caption).foregroundStyle(.tertiary)
                             .padding(.horizontal, 10)
                     }
-                    ForEach(finishedJobs) { job in
+                    ForEach(finished) { job in
                         JobRow(job: job, selected: !ui.isSearching && ui.route == .job(job.id),
                                playing: player.current?.jobID == job.id && player.isPlaying,
                                isNew: library.unseenFinished.contains(job.id)) {
@@ -55,8 +58,8 @@ struct SidebarView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 16)
-                .animation(Theme.Motion.standard, value: library.visibleJobs.map(\.id))
-                .animation(Theme.Motion.standard, value: library.activeJobs.map(\.id))
+                .animation(Theme.Motion.standard, value: finished.map(\.id))
+                .animation(Theme.Motion.standard, value: active.map(\.id))
             }
             .scrollIndicators(.never)
             Divider().opacity(0.5)
@@ -98,7 +101,7 @@ struct SidebarView: View {
         .frame(height: 30)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(searchFocused ? 0.09 : 0.06)))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(searchFocused ? Theme.accent.opacity(0.5) : .clear, lineWidth: 1.5))
+            .strokeBorder(searchFocused ? Color.primary.opacity(0.2) : .clear, lineWidth: 1))
         .animation(Theme.Motion.hover, value: searchFocused)
     }
 
@@ -106,16 +109,15 @@ struct SidebarView: View {
     private var finishedJobs: [Job] { library.visibleJobs.filter(\.isFinished) }
 
     /// 识别队列：正在识别的在最上面，后面按加入的顺序排队。
-    private var queue: some View {
-        let active = library.activeJobs
-        return VStack(alignment: .leading, spacing: 2) {
+    private func queue(_ active: [Job]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(active.count == 1 ? "识别中" : "识别中 · 还有 \(active.count) 场")
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
             }
             .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 4)
-            VStack(spacing: 2) {
+            LazyVStack(spacing: 2) {
                 ForEach(Array(active.enumerated()), id: \.element.id) { index, job in
                     QueueRow(job: job, position: index + 1, selected: !ui.isSearching && ui.route == .job(job.id),
                              open: { ui.go(.job(job.id), library: library) },
@@ -164,7 +166,7 @@ private struct NavRow: View {
             HStack(spacing: 9) {
                 Image(systemName: systemImage)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(selected ? Theme.accent : tint)
+                    .foregroundStyle(selected ? .primary : tint)
                     .frame(width: 18)
                 Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular))
                 Spacer()
@@ -201,20 +203,20 @@ private struct QueueRow: View {
                 Text(job.video == nil ? "解析中…" : job.shortTitle)
                     .font(.system(size: 12, weight: running ? .semibold : .regular)).lineLimit(1)
                 if running {
-                    ProgressView(value: job.progress).controlSize(.mini).tint(Theme.accent)
+                    ProgressView(value: job.progress).controlSize(.mini).tint(Color.primary.opacity(0.55))
                     Text(job.message.isEmpty ? "准备中…" : job.message)
                         .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
                     if job.isSlowed {
                         SettingsLink {
-                            Label("你在用电脑，放慢中", systemImage: "tortoise").symbolRenderingMode(.monochrome)
-                                .font(.system(size: 10)).foregroundStyle(Theme.notice).lineLimit(1)
+                            Text("你在用电脑，已放慢")
+                                .font(.system(size: 10.5)).foregroundStyle(.tertiary).lineLimit(1)
                         }
                         .buttonStyle(.plain)
                         .help("为了不让电脑卡，识别特意放慢了；离开电脑 2 分钟后全速。点这里可以在设置里改。")
                         .transition(.opacity)
                     }
                 } else {
-                    Text("排队中 · 第 \(position) 个").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Text("排队第 \(position)").font(.system(size: 10.5)).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
             Spacer(minLength: 0)
@@ -266,9 +268,9 @@ private struct JobRow: View {
                             .font(.system(size: 12.5, weight: selected || isNew ? .semibold : .regular))
                             .lineLimit(1)
                         if isNew {
-                            Text("新").font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 4).padding(.vertical, 1)
-                                .background(Capsule().fill(Theme.accent))
+                            // 和邮件的未读圆点一样，用系统强调色。
+                            Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                                .help("刚识别完，还没看过")
                         }
                     }
                     subtitle
@@ -297,7 +299,7 @@ private struct JobRow: View {
             Text("已取消").font(.system(size: 11)).foregroundStyle(.secondary)
         default:
             Text(job.message.isEmpty ? "排队中" : job.message)
-                .font(.system(size: 11)).foregroundStyle(Theme.accent).lineLimit(1)
+                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
@@ -317,6 +319,6 @@ struct RowBackground: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(selected ? Theme.accentSoft : (hovering ? Theme.hover : .clear))
+            .fill(selected ? Theme.selection : (hovering ? Theme.hover : .clear))
     }
 }

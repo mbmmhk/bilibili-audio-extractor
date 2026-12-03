@@ -24,10 +24,6 @@ struct BrowsePage: View {
             .padding(.top, 44)
             .padding(.bottom, Theme.playerBarHeight + (browse.selection.isEmpty ? 40 : 120))
         }
-        .background(alignment: .top) {
-            LinearGradient(colors: [Theme.accent.opacity(0.12), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 260).ignoresSafeArea()
-        }
         .overlay(alignment: .bottom) {
             if !browse.selection.isEmpty {
                 selectionBar
@@ -49,9 +45,8 @@ struct BrowsePage: View {
     private var header: some View {
         HStack(spacing: 18) {
             Artwork(url: browse.owner.faceURL, seed: String(browse.owner.mid), size: 72, corner: 36)
-                .shadow(color: Theme.accent.opacity(0.3), radius: 14, y: 6)
             VStack(alignment: .leading, spacing: 4) {
-                Text("UP 主").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text("UP 主").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 Text(browse.owner.name).font(.system(size: 26, weight: .bold)).lineLimit(1)
                 Text(summary).font(.system(size: 13)).foregroundStyle(.secondary)
             }
@@ -66,7 +61,8 @@ struct BrowsePage: View {
 
     private var summary: String {
         var parts = ["\(browse.sources.count) 个合集 / 系列"]
-        if browse.recognizedCount > 0 { parts.append("这里识别过 \(browse.recognizedCount) 场") }
+        let recognized = browse.recognizedCount
+        if recognized > 0 { parts.append("这里识别过 \(recognized) 场") }
         return parts.joined(separator: " · ")
     }
 
@@ -80,15 +76,16 @@ struct BrowsePage: View {
                         Task { await browse.open(source) }
                     } label: {
                         HStack(spacing: 5) {
-                            Text(source.kindName).foregroundStyle(selected ? Theme.accent : .secondary)
-                            Text(source.title).lineLimit(1)
-                            Text("\(source.total)").foregroundStyle(.secondary).monospacedDigit()
+                            Text(source.kindName).foregroundStyle(.secondary)
+                            Text(source.title).lineLimit(1).foregroundStyle(selected ? .primary : .secondary)
+                            Text("\(source.total)").foregroundStyle(.tertiary).monospacedDigit()
                         }
                         .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Capsule().fill(selected ? Theme.accentSoft : Theme.hover))
-                        .overlay(Capsule().strokeBorder(selected ? Theme.accent.opacity(0.35) : .clear))
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(RoundedRectangle(cornerRadius: Theme.buttonCorner, style: .continuous)
+                            .fill(selected ? Theme.selection : .clear))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -105,7 +102,7 @@ struct BrowsePage: View {
             Toggle("只看未识别", isOn: $browse.onlyUnrecognized)
                 .toggleStyle(.checkbox).font(.system(size: 12.5))
             Button("选最近 5 场未识别") { browse.selectRecentUnrecognized(5) }
-                .buttonStyle(SecondaryButtonStyle(tint: Theme.accent))
+                .buttonStyle(SecondaryButtonStyle())
                 .disabled(browse.videos.isEmpty)
                 .help("点月份前的勾选框可以整月选；按住 Shift 点击可以连选")
         }
@@ -125,33 +122,42 @@ struct BrowsePage: View {
 
     // MARK: - 列表
 
+    /// 列表用懒加载：只画看得见的行（一个 UP 主可能有几百场回放）。
+    /// 状态一次算好传给每行和月份头；排队进度一变整页都要重算，逐个查会很慢。
     private var list: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(browse.groups) { group in
-                VStack(spacing: 0) {
-                    monthHeader(group)
+        let statuses = browse.statuses
+        func status(_ video: RemoteVideo) -> BrowseModel.Status { statuses[video.bvid] ?? .notRecognized }
+        let lastID = browse.videos.last?.bvid
+        return LazyVStack(alignment: .leading, spacing: 16) {
+            ForEach(browse.groups(statuses)) { group in
+                LazyVStack(spacing: 0) {
+                    monthHeader(group, statuses)
                     ForEach(group.videos) { video in
-                        BrowseRow(video: video, status: browse.status(of: video),
+                        BrowseRow(video: video, status: status(video),
                                   selected: browse.selection.contains(video.bvid),
                                   toggle: { extend in browse.toggle(video, extend: extend) },
                                   open: { id in ui.go(.job(id), library: library) })
-                            .onAppear { if video.bvid == browse.videos.last?.bvid { Task { await browse.loadMore() } } }
+                            .onAppear { if video.bvid == lastID { Task { await browse.loadMore() } } }
                         if video.bvid != group.videos.last?.bvid { Divider().padding(.leading, 52) }
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
+                // 阴影只画在底板形状上：加在整组内容上，滚动时每帧都要离屏重画整组。
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(nsColor: .controlBackgroundColor))
+                        .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
+                )
             }
         }
     }
 
-    private func monthHeader(_ group: BrowseModel.MonthGroup) -> some View {
-        let done = group.videos.count { if case .done = browse.status(of: $0) { true } else { false } }
+    private func monthHeader(_ group: BrowseModel.MonthGroup, _ statuses: [String: BrowseModel.Status]) -> some View {
+        let states = group.videos.map { statuses[$0.bvid] ?? .notRecognized }
+        let done = states.count { if case .done = $0 { true } else { false } }
         let picked = group.videos.count { browse.selection.contains($0.bvid) }
-        let anySelectable = group.videos.contains { browse.status(of: $0).selectable }
+        let anySelectable = states.contains { $0.selectable }
         return HStack(spacing: 12) {
-            Checkbox(checked: browse.isMonthSelected(group)) { browse.toggleMonth(group) }
+            Checkbox(checked: browse.isMonthSelected(group, statuses)) { browse.toggleMonth(group) }
                 .disabled(!anySelectable)
                 .help("选中这个月所有没识别的")
             Text(group.title).font(.system(size: 13, weight: .bold))
@@ -189,7 +195,7 @@ struct BrowsePage: View {
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("已选 \(count) 场 · 共 \(hours(browse.selectedSeconds))").font(.system(size: 14, weight: .bold))
-                Text("预计约 \(minutesText(browse.estimatedMinutes)) · 下载约 \(sizeText(browse.estimatedMegabytes)) · 识别完的歌单会陆续出现在左边")
+                Text("预计约 \(minutesText(browse.estimatedMinutes)) · 下载约 \(sizeText(browse.estimatedMegabytes))")
                     .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -261,7 +267,7 @@ private struct BrowseRow: View {
         }
         .padding(.horizontal, 16)
         .frame(height: Theme.rowHeight)
-        .background(selected ? Theme.accentFaint : (hovering && status.selectable ? Theme.hover : .clear))
+        .background(selected ? Theme.selection : (hovering && status.selectable ? Theme.hover : .clear))
         .contentShape(Rectangle())
         .onTapGesture {
             if case let .done(_, id) = status { open(id) } else { toggle(NSEvent.modifierFlags.contains(.shift)) }
@@ -278,28 +284,24 @@ private struct BrowseRow: View {
     @ViewBuilder private var statusView: some View {
         switch status {
         case .notRecognized:
-            Text("未识别").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 2)
-                .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3, 2])).foregroundStyle(.tertiary))
+            Text("未识别").font(.system(size: 12)).foregroundStyle(.tertiary)
         case .failed:
-            Badge(text: "上次失败，可重试", color: .orange)
+            Text("上次失败").font(.system(size: 12)).foregroundStyle(.orange)
         case let .queued(position):
-            Text("排队中 · 第 \(position) 个").font(.system(size: 11.5)).foregroundStyle(.secondary)
+            Text("排队第 \(position)").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
         case let .running(progress):
-            HStack(spacing: 6) {
-                ProgressView(value: progress).frame(width: 46).tint(Theme.accent)
-                Text("识别中 \(Int(progress * 100))%").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.accent)
-                    .monospacedDigit()
-            }
+            Text("识别中 \(Int(progress * 100))%").font(.system(size: 12, weight: .medium)).monospacedDigit()
         case let .done(songs, id):
             Button { open(id) } label: {
-                Label("\(songs) 首 · 打开", systemImage: "checkmark")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(Color.green.opacity(0.12)))
+                HStack(spacing: 3) {
+                    Text("\(songs) 首")
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
+            .help("打开这张歌单")
         }
     }
 }
@@ -320,7 +322,7 @@ private struct Checkbox: View {
         Button(action: action) {
             Image(systemName: checked ? "checkmark.square.fill" : "square")
                 .font(.system(size: 16))
-                .foregroundStyle(checked ? Theme.accent : .secondary)
+                .foregroundStyle(checked ? .primary : .secondary)
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)

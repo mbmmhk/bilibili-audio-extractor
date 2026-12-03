@@ -67,7 +67,8 @@ struct StreamTimeline: View {
     private func color(for i: Int, entry: TimelineEntry) -> Color {
         if player.current?.jobID == job.id, player.current?.index == i { return Theme.accent }
         if entry.song == nil { return Color.primary.opacity(0.18) }
-        return Theme.accent.opacity(entry.confidence < 0.6 ? 0.35 : 0.6)
+        // 只有正在播的那首用主色，其他歌用灰阶（把握不大的更浅）。
+        return Color.primary.opacity(entry.confidence < 0.6 ? 0.28 : 0.45)
     }
 
     private func index(at x: CGFloat, width: CGFloat) -> Int? {

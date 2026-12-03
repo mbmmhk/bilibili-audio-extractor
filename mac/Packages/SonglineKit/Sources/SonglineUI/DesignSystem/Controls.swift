@@ -29,22 +29,29 @@ struct IconButtonStyle: ButtonStyle {
     }
 }
 
-/// 主按钮：主色胶囊。
+/// 主按钮：主色圆角矩形，不发光。一屏最多一个。
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .frame(height: 34)
-            .background(Capsule().fill(Theme.accent.opacity(configuration.isPressed ? 0.8 : 1)))
-            .shadow(color: Theme.accent.opacity(0.35), radius: configuration.isPressed ? 2 : 8, y: 3)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
+        PrimaryBody(configuration: configuration)
+    }
+
+    private struct PrimaryBody: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: Theme.buttonCorner, style: .continuous)
+                    .fill(Theme.accent.opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.82 : 1))))
+        }
     }
 }
 
-/// 次要按钮：浅色胶囊。
+/// 次要按钮：浅灰圆角矩形。
 struct SecondaryButtonStyle: ButtonStyle {
     var tint: Color = .primary
 
@@ -61,16 +68,16 @@ struct SecondaryButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(tint)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(Capsule().fill(Color.primary.opacity(hovering ? 0.1 : 0.06)))
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: Theme.buttonCorner, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : (hovering ? 0.1 : 0.06))))
                 .onHover { h in withAnimation(Theme.Motion.hover) { hovering = h } }
         }
     }
 }
 
-/// 「只听歌」这类开关：打开时主色，关闭时浅灰。
+/// 「只听歌」这类开关：打开时深色字 + 灰底，关闭时浅色字。
 struct ToggleChip: View {
     var title: String
     var systemImage: String
@@ -83,11 +90,11 @@ struct ToggleChip: View {
         } label: {
             Label(title, systemImage: systemImage)
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(isOn ? Theme.accent : .secondary)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(Capsule().fill(isOn ? Theme.accentSoft : Color.primary.opacity(0.05)))
-                .overlay(Capsule().strokeBorder(isOn ? Theme.accent.opacity(0.35) : .clear))
+                .foregroundStyle(isOn ? .primary : .secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: Theme.buttonCorner, style: .continuous)
+                    .fill(isOn ? Theme.selection : .clear))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -122,28 +129,25 @@ struct ProgressRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Theme.accent.opacity(0.18), lineWidth: lineWidth)
+            Circle().stroke(Color.primary.opacity(0.1), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: max(0.02, min(progress, 1)))
-                .stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(Color.primary.opacity(0.55), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .animation(Theme.Motion.standard, value: progress)
     }
 }
 
-/// 小标签（「待确认」「直播回放」）。
+/// 小提示（「待确认」「上次失败」）：只是有颜色的文字，不加胶囊底色。
 struct Badge: View {
     var text: String
     var color: Color
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(color.opacity(0.13)))
     }
 }
 

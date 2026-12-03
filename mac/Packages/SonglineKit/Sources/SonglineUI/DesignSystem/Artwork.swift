@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import ImageIO
 import SwiftUI
 
 /// 封面图片：带内存缓存，并算出封面的主色（用来给歌单页、歌词页铺背景）。
@@ -41,14 +42,45 @@ final class ArtworkStore {
         loading.insert(url)
         Task {
             defer { loading.remove(url) }
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = NSImage(data: data) else { return }
-            images[url] = image
-            colors[url] = Self.dominantColor(of: image)
-            blurred[url] = Self.blur(image)
+            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+            // 解码、缩小、取色、模糊都放到后台做：在主线程做时，一页几十张封面陆续加载会让滚动一顿一顿的。
+            guard let decoded = await Task.detached(priority: .utility, operation: { Self.decode(data) }).value else { return }
+            images[url] = decoded.image
+            colors[url] = decoded.color
+            blurred[url] = decoded.blurred
         }
     }
 
-    static func blur(_ image: NSImage, radius: Double = 24) -> NSImage? {
+    private struct Decoded: @unchecked Sendable {
+        var image: NSImage
+        var color: Color?
+        var blurred: NSImage?
+    }
+
+    /// 封面最大显示约 340 点（2 倍屏 680 像素），按短边 720 像素缩小够用；B 站原图常有 1920×1080。
+    /// 这里就把图解码好，免得第一次画的时候才在主线程解码。
+    nonisolated private static func decode(_ data: Data) -> Decoded? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0
+        else { return nil }
+        let shortSide = 720.0
+        let scale = min(1, shortSide / Double(min(width, height)))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int((Double(max(width, height)) * scale).rounded()),
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        return Decoded(image: image, color: dominantColor(of: image), blurred: blur(image))
+    }
+
+    nonisolated(unsafe) private static let context = CIContext()
+
+    nonisolated static func blur(_ image: NSImage, radius: Double = 24) -> NSImage? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         // 先缩到 240 像素宽再模糊：背景本来就看不清细节，小图更快。
         let scale = 240 / Double(max(cg.width, 1))
@@ -57,12 +89,12 @@ final class ArtworkStore {
         blur.inputImage = input.clampedToExtent()
         blur.radius = Float(radius)
         guard let output = blur.outputImage?.cropped(to: input.extent),
-              let result = CIContext().createCGImage(output, from: output.extent) else { return nil }
+              let result = context.createCGImage(output, from: output.extent) else { return nil }
         return NSImage(cgImage: result, size: NSSize(width: result.width, height: result.height))
     }
 
     /// 缩成 12×12 取平均色，再挑最鲜艳的那些格子，避免整体发灰。
-    static func dominantColor(of image: NSImage) -> Color? {
+    nonisolated static func dominantColor(of image: NSImage) -> Color? {
         let side = 12
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -89,7 +121,7 @@ final class ArtworkStore {
     }
 }
 
-/// 封面视图。加载不出来时显示由标题决定颜色的渐变 + 音符，同一张歌单每次颜色都一样。
+/// 封面视图。加载不出来时显示灰底音符。
 struct Artwork: View {
     var url: URL?
     var seed: String = ""
@@ -117,15 +149,12 @@ struct Artwork: View {
 
         var body: some View {
             // 不能用 hashValue：它每次启动都不一样。
-            let hash = seed.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-            let hue = Double(hash % 360) / 360
+            // 中性灰底 + 浅色音符，和系统音乐 App 没封面时一样；不用随机彩色渐变。
             ZStack {
-                LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.95),
-                                        Color(hue: (hue + 0.08).truncatingRemainder(dividingBy: 1), saturation: 0.55, brightness: 0.75)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color.primary.opacity(0.07)
                 Image(systemName: "music.note")
-                    .font(.system(size: size * 0.34, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: size * 0.32, weight: .regular))
+                    .foregroundStyle(.tertiary)
             }
         }
     }
