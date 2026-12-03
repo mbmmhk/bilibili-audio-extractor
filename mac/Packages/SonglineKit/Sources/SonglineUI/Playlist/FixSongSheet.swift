@@ -62,8 +62,10 @@ struct FixSongSheet: View {
                             Text(song.artist.isEmpty ? song.title : "\(song.title) · \(song.artist)")
                                 .font(.system(size: 12.5))
                                 .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(Capsule().fill(title == song.title ? Theme.accentSoft : Theme.hover))
-                                .overlay(Capsule().strokeBorder(title == song.title ? Theme.accent.opacity(0.5) : .clear))
+                                .background(RoundedRectangle(cornerRadius: Theme.buttonCorner, style: .continuous)
+                                    .fill(title == song.title ? Theme.selection : Theme.hover))
+                                .overlay(RoundedRectangle(cornerRadius: Theme.buttonCorner, style: .continuous)
+                                    .strokeBorder(title == song.title ? Color.primary.opacity(0.3) : .clear))
                         }
                         .buttonStyle(.plain)
                     }
@@ -166,7 +168,7 @@ struct FixSongSheet: View {
             TextField("0:00", text: text).textFieldStyle(.roundedBorder).monospacedDigit().frame(width: 110)
             if listeningHere {
                 Button("用当前播放位置") { text.wrappedValue = formatTime(player.time) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.accent)
+                    .buttonStyle(.link).font(.system(size: 12))
                 Text(formatTime(player.time)).font(.system(size: 11.5)).foregroundStyle(.tertiary).monospacedDigit()
             }
         }

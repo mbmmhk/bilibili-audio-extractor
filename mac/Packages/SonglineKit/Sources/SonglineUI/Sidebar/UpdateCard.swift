@@ -10,9 +10,9 @@ struct UpdateCard: View {
         if let info = updates.availableUpdate {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 7) {
-                    Image(systemName: "arrow.down.circle.fill")
+                    Image(systemName: "arrow.down.circle")
                         .font(.system(size: 15))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("有新版本").font(.system(size: 12.5, weight: .semibold))
                         Text(info.version).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
@@ -28,8 +28,7 @@ struct UpdateCard: View {
                 content(info)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.accentFaint))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.18)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.hover))
             .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
@@ -39,7 +38,7 @@ struct UpdateCard: View {
         switch updates.state {
         case let .downloading(_, fraction):
             VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: fraction).tint(Theme.accent)
+                ProgressView(value: fraction)
                 Text("正在下载 \(Int(fraction * 100))%").font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
             }
         case .installing:
@@ -75,9 +74,8 @@ private struct SmallPrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .frame(height: 26)
-            .background(Capsule().fill(Theme.accent.opacity(configuration.isPressed ? 0.8 : 1)))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Theme.accent.opacity(configuration.isPressed ? 0.82 : 1)))
     }
 }
 
@@ -114,9 +112,9 @@ struct VersionFooter: View {
                         }
                         Text(checking ? "正在检查…" : "检查更新").font(.system(size: 11, weight: .medium))
                     }
-                    .foregroundStyle(hovering ? Theme.accent : .secondary)
+                    .foregroundStyle(hovering ? .primary : .secondary)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Capsule().fill(hovering ? Theme.accentFaint : .clear))
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(hovering ? Theme.hover : .clear))
                 }
                 .buttonStyle(.plain)
                 .disabled(checking || updates.availableUpdate != nil)

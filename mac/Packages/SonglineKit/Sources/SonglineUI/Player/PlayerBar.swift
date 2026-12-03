@@ -25,11 +25,7 @@ struct PlayerBar: View {
                 }
                 .padding(.horizontal, 14)
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "music.note").foregroundStyle(Theme.accent)
-                    Text("在歌单里双击一首歌开始播放").foregroundStyle(.secondary)
-                    Text("·  空格 播放/暂停  ·  ⌘← ⌘→ 切歌").foregroundStyle(.tertiary)
-                }
+                Text("双击一首歌开始播放").foregroundStyle(.tertiary)
                 .font(.system(size: 12.5))
                 .frame(maxWidth: .infinity)
             }
@@ -74,11 +70,13 @@ struct PlayerBar: View {
             } label: {
                 Text("只听歌")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(player.mode == .songsOnly ? Theme.accent : .secondary)
-                    .padding(.horizontal, 8)
+                    .foregroundStyle(player.mode == .songsOnly ? .primary : .secondary)
+                    .padding(.horizontal, 7)
                     .frame(height: 22)
-                    .background(Capsule().fill(player.mode == .songsOnly ? Theme.accentSoft : Color.primary.opacity(0.06)))
-                    .overlay(Capsule().strokeBorder(player.mode == .songsOnly ? Theme.accent.opacity(0.4) : .clear))
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(player.mode == .songsOnly ? Theme.selection : .clear))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(player.mode == .songsOnly ? 0 : 0.15)))
                     .fixedSize()
             }
             .buttonStyle(PressScale())
@@ -128,7 +126,6 @@ struct TransportControls: View {
                     .offset(x: player.isPlaying ? 0 : (big ? 2 : 1))
                     .frame(width: big ? 64 : 36, height: big ? 64 : 36)
                     .background(Circle().fill(Theme.accent))
-                    .shadow(color: Theme.accent.opacity(0.4), radius: big ? 14 : 6, y: 3)
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(PressScale())

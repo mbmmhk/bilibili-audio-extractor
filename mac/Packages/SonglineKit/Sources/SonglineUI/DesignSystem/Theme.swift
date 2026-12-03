@@ -5,7 +5,7 @@ import SwiftUI
 public enum Theme {
     // MARK: 颜色
 
-    /// 主色：珊瑚粉。
+    /// 主色：珊瑚粉。只用在主按钮和「正在播放」上，其他地方用系统的灰阶，免得满屏粉色。
     public static let accent = Color(red: 0.93, green: 0.33, blue: 0.47)
     public static let accentSoft = accent.opacity(0.14)
     public static let accentFaint = accent.opacity(0.07)
@@ -14,6 +14,8 @@ public enum Theme {
     static let canvas = Color(nsColor: .windowBackgroundColor)
     /// 行悬停、卡片等轻微突出的底色。
     static let hover = Color.primary.opacity(0.055)
+    /// 选中的行（侧边栏、浏览页勾选的行）：中性灰，和 Finder、音乐 App 一样。
+    static let selection = Color.primary.opacity(0.09)
     static let separator = Color.primary.opacity(0.08)
     static let warning = Color(red: 0.95, green: 0.6, blue: 0.2)
     /// 「可能是放的歌」这类提示。
@@ -25,6 +27,8 @@ public enum Theme {
     static let pagePadding: CGFloat = 32
     static let rowHeight: CGFloat = 52
     static let corner: CGFloat = 10
+    /// 按钮圆角：和系统按钮一样是圆角矩形，不用胶囊。
+    static let buttonCorner: CGFloat = 7
     static let coverCorner: CGFloat = 8
     /// 浮动播放条的高度，内容区底部要留出这么多空间。
     static let playerBarHeight: CGFloat = 72

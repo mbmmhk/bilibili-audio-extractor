@@ -211,7 +211,7 @@ private struct TrackRowView: View {
         .frame(height: Theme.rowHeight)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isCurrent ? Theme.accentFaint : (isSelected ? Theme.hover.opacity(1.6) : (hovering ? Theme.hover : .clear)))
+                .fill(isSelected ? Theme.selection : (hovering ? Theme.hover : .clear))
         )
         .opacity(item.unavailable ? 0.45 : 1)
         .contentShape(Rectangle())

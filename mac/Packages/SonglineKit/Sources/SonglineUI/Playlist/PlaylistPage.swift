@@ -20,7 +20,6 @@ struct PlaylistPage: View {
         var id: Int { index }
     }
 
-    private var tint: Color { ArtworkStore.shared.color(for: job.video?.coverURL) ?? Theme.accent }
 
     var body: some View {
         ScrollView {
@@ -46,13 +45,6 @@ struct PlaylistPage: View {
             }
         }
         .scrollIndicators(.automatic)
-        .background(alignment: .top) {
-            // 从封面取色的背景，往下淡出。
-            LinearGradient(colors: [tint.opacity(0.32), tint.opacity(0.1), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 420)
-                .animation(.easeInOut(duration: 0.6), value: tint)
-                .ignoresSafeArea()
-        }
         .sheet(item: $fixing) { target in
             if job.timeline.indices.contains(target.index) {
                 FixSongSheet(job: job, index: target.index, library: library, player: player, ui: ui)
@@ -79,10 +71,10 @@ struct PlaylistPage: View {
 
     private var header: some View {
         HStack(alignment: .bottom, spacing: 26) {
-            Artwork(url: job.video?.coverURL, seed: job.id, size: 196, corner: 14)
-                .shadow(color: tint.opacity(0.45), radius: 24, y: 12)
+            Artwork(url: job.video?.coverURL, seed: job.id, size: 196, corner: 10)
+                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
             VStack(alignment: .leading, spacing: 10) {
-                Badge(text: "直播回放", color: Theme.accent)
+                Text("直播回放").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 Text(job.title)
                     .font(.system(size: 28, weight: .bold))
                     .lineLimit(2)
@@ -156,7 +148,7 @@ struct PlaylistPage: View {
                 Text("识别失败").font(.headline)
                 Text(job.error ?? "未知错误").foregroundStyle(.secondary).textSelection(.enabled)
                 Button("重新识别") { Task { try? await library.rerun(job) } }
-                    .buttonStyle(SecondaryButtonStyle(tint: Theme.accent))
+                    .buttonStyle(SecondaryButtonStyle())
             }
             Spacer(minLength: 0)
         }
@@ -195,7 +187,7 @@ private struct RecognitionProgress: View {
                     if !(step.0 == .verifying && !job.options.shazam) {
                         VStack(alignment: .leading, spacing: 6) {
                             Capsule()
-                                .fill(i < currentIndex ? Theme.accent : (i == currentIndex ? Theme.accent.opacity(0.55) : Color.primary.opacity(0.1)))
+                                .fill(i < currentIndex ? Color.primary.opacity(0.55) : (i == currentIndex ? Color.primary.opacity(0.3) : Color.primary.opacity(0.1)))
                                 .frame(height: 4)
                             Text(step.1).font(.system(size: 11, weight: i == currentIndex ? .semibold : .regular))
                                 .foregroundStyle(i <= currentIndex ? .primary : .tertiary)
@@ -203,12 +195,9 @@ private struct RecognitionProgress: View {
                     }
                 }
             }
-            Text("识别出的歌会陆续出现在下面，全部转写完后会整体校正一遍。")
-                .font(.system(size: 11.5)).foregroundStyle(.tertiary)
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).fill(Theme.accentFaint))
-        .overlay(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).strokeBorder(Theme.accent.opacity(0.15)))
+        .background(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).fill(Theme.hover))
         .animation(Theme.Motion.standard, value: job.stage)
     }
 }

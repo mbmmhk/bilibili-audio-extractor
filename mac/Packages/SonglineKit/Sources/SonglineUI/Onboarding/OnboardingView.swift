@@ -32,15 +32,12 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Theme.accent.opacity(0.18), Theme.canvas, Theme.canvas], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            Theme.canvas.ignoresSafeArea()
             VStack(spacing: 28) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(red: 0.98, green: 0.47, blue: 0.52), Color(red: 0.86, green: 0.24, blue: 0.42)],
-                                             startPoint: .top, endPoint: .bottom))
+                        .fill(Theme.accent)
                         .frame(width: 96, height: 96)
-                        .shadow(color: Theme.accent.opacity(0.4), radius: 22, y: 10)
                     Image(systemName: "waveform").font(.system(size: 42, weight: .semibold)).foregroundStyle(.white)
                         .symbolEffect(.variableColor.iterative, isActive: !failed)
                 }
@@ -69,9 +66,9 @@ struct OnboardingView: View {
                             .foregroundStyle(step.rawValue > current.rawValue ? .secondary : .primary)
                         if step == current, case let .installing(detail, progress) = backend.state {
                             if let progress {
-                                ProgressView(value: progress).tint(Theme.accent)
+                                ProgressView(value: progress)
                             } else {
-                                ProgressView().progressViewStyle(.linear).tint(Theme.accent)
+                                ProgressView().progressViewStyle(.linear)
                             }
                             Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
                         }

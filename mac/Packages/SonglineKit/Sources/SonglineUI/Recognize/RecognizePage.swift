@@ -67,16 +67,10 @@ struct RecognizePage: View {
 
     private var hero: some View {
         VStack(spacing: 14) {
-            ZStack {
-                Circle().fill(LinearGradient(colors: [Theme.accent, Theme.accent.mixed(with: .purple, amount: 0.35)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 76, height: 76)
-                    .shadow(color: Theme.accent.opacity(0.4), radius: 18, y: 8)
-                Image(systemName: "waveform").font(.system(size: 32, weight: .semibold)).foregroundStyle(.white)
-                    .symbolEffect(.variableColor.iterative, isActive: busy)
-            }
-            Text("这场直播唱了哪些歌？").font(.system(size: 30, weight: .bold))
-            Text("粘贴 B 站直播回放的链接，也可以粘贴 UP 主主页、合集或系列的链接，挑几场一起识别。")
+            Image(systemName: "waveform").font(.system(size: 34, weight: .regular)).foregroundStyle(.secondary)
+                .symbolEffect(.variableColor.iterative, isActive: busy)
+            Text("这场直播唱了哪些歌？").font(.system(size: 28, weight: .bold))
+            Text("粘贴直播回放、UP 主主页或合集的链接。")
                 .font(.system(size: 14)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -97,30 +91,28 @@ struct RecognizePage: View {
             .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || busy)
             .padding(.trailing, 6)
         }
-        .frame(height: 52)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(focused ? Theme.accent.opacity(0.6) : Theme.separator, lineWidth: focused ? 2 : 1))
-        .shadow(color: .black.opacity(focused ? 0.08 : 0.04), radius: 12, y: 4)
+        .frame(height: 44)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(focused ? Color.primary.opacity(0.25) : Theme.separator, lineWidth: 1))
         .animation(Theme.Motion.hover, value: focused)
     }
 
     private func clipboardSuggestion(_ link: String) -> some View {
         Button { submit(link) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "doc.on.clipboard.fill").foregroundStyle(Theme.accent)
+                Image(systemName: "doc.on.clipboard").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("检测到剪贴板里的链接").font(.system(size: 12, weight: .semibold))
                     Text(link).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
-                Text("识别").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accent)
-                Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accent)
+                Text("识别").font(.system(size: 12.5, weight: .medium))
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 14)
             .frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accentFaint))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(0.2)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.hover))
         }
         .buttonStyle(PressScale())
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -140,7 +132,7 @@ struct RecognizePage: View {
                         }
                         Spacer()
                         Text("\(Int(job.progress * 100))%").font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(Theme.accent).contentTransition(.numericText())
+                            .foregroundStyle(.secondary).contentTransition(.numericText())
                         ProgressRing(progress: job.progress).frame(width: 18, height: 18)
                     }
                     .padding(10)
@@ -231,23 +223,19 @@ private struct LinkCard: View {
                 Divider()
             }
             HStack(spacing: 12) {
-                Image(systemName: "rectangle.stack.fill")
+                Image(systemName: "rectangle.stack")
                     .font(.system(size: 17))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(.secondary)
                     .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.accentSoft))
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.hover))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(headline).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
                     Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Button("浏览全部回放", action: browse)
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle())
                     .controlSize(.small)
-            }
-            if found.video != nil {
-                Text("只想识别这一场？直接点上面的「开始识别」。")
-                    .font(.system(size: 11.5)).foregroundStyle(.tertiary)
             }
         }
         .padding(16)

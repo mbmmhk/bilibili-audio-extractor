@@ -30,7 +30,6 @@ public struct RootView: View {
         }
         .animation(Theme.Motion.panel, value: model.library == nil)
         .frame(minWidth: 960, minHeight: 620)
-        .tint(Theme.accent)
     }
 }
 
